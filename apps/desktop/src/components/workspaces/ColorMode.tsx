@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Search, Plus, Image as ImageIcon, Layers, Film, ContrastIcon } from "lucide-react";
+import {
+  Search,
+  Plus,
+  Image as ImageIcon,
+  Layers,
+  Film,
+  Columns2,
+  SplitSquareHorizontal,
+} from "lucide-react";
 import { ClipThumb } from "@/components/atoms/ClipThumb";
 import { Slider } from "@/components/atoms/Slider";
 import { useEditorStore } from "@/stores/editor-store";
@@ -82,8 +90,11 @@ function clipColorOrDefault(clip: Clip | null): ClipColor {
   return { ...DEFAULT_CLIP_COLOR, ...(clip.color ?? {}) };
 }
 
+type ViewMode = "two-up" | "split";
+
 export function ColorMode() {
   const [search, setSearch] = useState("");
+  const [viewMode, setViewMode] = useState<ViewMode>("two-up");
   const timeline = useEditorStore((s) => s.timeline);
   const selectedClipId = useEditorStore((s) => s.selectedClipId);
   const updateClipColor = useEditorStore((s) => s.updateClipColor);
@@ -189,18 +200,20 @@ export function ColorMode() {
   }, [previewClip, playhead]);
 
   const beforeVideoRef = useRef<HTMLVideoElement | null>(null);
+  const afterVideoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
-    const v = beforeVideoRef.current;
-    if (!v) return;
-    if (Math.abs(v.currentTime - previewSeek) > 0.2) {
-      try {
-        v.currentTime = previewSeek;
-      } catch {
-        void 0;
+    for (const v of [beforeVideoRef.current, afterVideoRef.current]) {
+      if (!v) continue;
+      if (Math.abs(v.currentTime - previewSeek) > 0.2) {
+        try {
+          v.currentTime = previewSeek;
+        } catch {
+          void 0;
+        }
       }
     }
-  }, [previewSeek, previewUrl]);
+  }, [previewSeek, previewUrl, viewMode]);
 
   return (
     <div className="grid h-full min-h-0 grid-cols-[220px_1fr] grid-rows-[1fr_200px] gap-px bg-hairline">
@@ -278,13 +291,20 @@ export function ColorMode() {
           <PanelTab icon={<Layers className="size-3" />}>Nodes</PanelTab>
           <PanelTab icon={<Film className="size-3" />}>Gallery</PanelTab>
           <div className="flex-1" />
-          <button
-            type="button"
-            className="inline-flex h-[18px] items-center gap-1 rounded-sm bg-panel-2 px-1.5 text-[10px] text-fg-default hover:bg-panel-3"
-          >
-            <ContrastIcon className="size-3" />
-            Before/After
-          </button>
+          <div className="flex h-[18px] overflow-hidden rounded-sm border border-hairline">
+            <ViewModeButton
+              active={viewMode === "two-up"}
+              onClick={() => setViewMode("two-up")}
+              icon={<Columns2 className="size-3" />}
+              label="2-Up"
+            />
+            <ViewModeButton
+              active={viewMode === "split"}
+              onClick={() => setViewMode("split")}
+              icon={<SplitSquareHorizontal className="size-3" />}
+              label="Split"
+            />
+          </div>
         </div>
         <div className="relative min-h-0 flex-1 p-3" style={{ background: "#0a0a0c" }}>
           {!timeline ? (
@@ -295,6 +315,27 @@ export function ColorMode() {
                   Open a project to preview colour grades
                 </div>
               </div>
+            </div>
+          ) : viewMode === "two-up" ? (
+            <div className="flex h-full min-h-0 items-center justify-center gap-3">
+              <ViewerTile
+                label="SOURCE"
+                videoRef={beforeVideoRef}
+                previewUrl={previewUrl}
+                previewSeek={previewSeek}
+                palette={previewPalette}
+                filter="saturate(0.5) brightness(0.8)"
+                isFallback
+              />
+              <ViewerTile
+                label={`OUTPUT - ${activePreset?.name ?? ""}`}
+                videoRef={afterVideoRef}
+                previewUrl={previewUrl}
+                previewSeek={previewSeek}
+                palette={previewPalette}
+                filter={previewFilter}
+                accent
+              />
             </div>
           ) : (
             <div className="relative mx-auto h-full max-h-full" style={{ aspectRatio: "16 / 9" }}>
@@ -474,6 +515,97 @@ function PanelTab({
       {icon}
       {children}
     </button>
+  );
+}
+
+function ViewModeButton({
+  active,
+  onClick,
+  icon,
+  label,
+}: {
+  active: boolean;
+  onClick: () => void;
+  icon: React.ReactNode;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`inline-flex h-full items-center gap-1 px-2 text-[10px] ${active ? "bg-accent text-white" : "bg-panel-2 text-fg-muted hover:bg-panel-3 hover:text-fg-default"}`}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}
+
+interface ViewerTileProps {
+  label: string;
+  videoRef: React.MutableRefObject<HTMLVideoElement | null>;
+  previewUrl: string;
+  previewSeek: number;
+  palette: number;
+  filter: string;
+  isFallback?: boolean;
+  accent?: boolean;
+}
+
+function ViewerTile({
+  label,
+  videoRef,
+  previewUrl,
+  previewSeek,
+  palette,
+  filter,
+  isFallback,
+  accent,
+}: ViewerTileProps) {
+  return (
+    <div
+      className="relative h-full"
+      style={{
+        aspectRatio: "16 / 9",
+        boxShadow: accent ? "0 0 0 1px var(--accent)" : "0 0 0 1px var(--border)",
+      }}
+    >
+      {previewUrl ? (
+        <video
+          ref={videoRef}
+          src={previewUrl}
+          muted
+          playsInline
+          preload="auto"
+          className="absolute inset-0 size-full bg-black object-contain"
+          style={{ filter: filter || "none" }}
+          onLoadedMetadata={(e) => {
+            try {
+              e.currentTarget.currentTime = previewSeek;
+            } catch {
+              void 0;
+            }
+          }}
+        />
+      ) : (
+        <div
+          className="absolute inset-0"
+          style={{ filter: isFallback ? "saturate(0.5) brightness(0.8)" : filter || "none" }}
+        >
+          <ClipThumb palette={palette} style={{ width: "100%", height: "100%" }} />
+        </div>
+      )}
+      <div
+        className="absolute left-2 top-2 px-1.5 py-0.5 font-mono text-[9px]"
+        style={{
+          background: "rgba(0,0,0,0.7)",
+          color: accent ? "var(--accent)" : "rgba(255,255,255,0.85)",
+        }}
+      >
+        {label}
+      </div>
+    </div>
   );
 }
 
