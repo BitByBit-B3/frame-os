@@ -189,17 +189,15 @@ export function ColorMode() {
   }, [previewClip, playhead]);
 
   const beforeVideoRef = useRef<HTMLVideoElement | null>(null);
-  const afterVideoRef = useRef<HTMLVideoElement | null>(null);
 
   useEffect(() => {
-    for (const v of [beforeVideoRef.current, afterVideoRef.current]) {
-      if (!v) continue;
-      if (Math.abs(v.currentTime - previewSeek) > 0.2) {
-        try {
-          v.currentTime = previewSeek;
-        } catch {
-          void 0;
-        }
+    const v = beforeVideoRef.current;
+    if (!v) return;
+    if (Math.abs(v.currentTime - previewSeek) > 0.2) {
+      try {
+        v.currentTime = previewSeek;
+      } catch {
+        void 0;
       }
     }
   }, [previewSeek, previewUrl]);
@@ -317,30 +315,14 @@ export function ColorMode() {
                       }
                     }}
                   />
-                  <div className="absolute inset-y-0 left-1/2 right-0 overflow-hidden">
-                    <video
-                      ref={afterVideoRef}
-                      src={previewUrl}
-                      muted
-                      playsInline
-                      preload="auto"
-                      className="absolute inset-y-0 bg-black object-contain"
-                      style={{
-                        width: "200%",
-                        height: "100%",
-                        right: 0,
-                        left: "-100%",
-                        filter: previewFilter,
-                      }}
-                      onLoadedMetadata={(e) => {
-                        try {
-                          e.currentTarget.currentTime = previewSeek;
-                        } catch {
-                          // ignore
-                        }
-                      }}
-                    />
-                  </div>
+                  <div
+                    className="pointer-events-none absolute inset-y-0 left-1/2 right-0"
+                    style={{
+                      backdropFilter: previewFilter,
+                      WebkitBackdropFilter: previewFilter,
+                      background: "rgba(0,0,0,0.001)",
+                    }}
+                  />
                 </>
               ) : (
                 <>
