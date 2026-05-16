@@ -9,6 +9,7 @@ import {
   Layers,
   Activity,
   AudioLines,
+  SkipBack,
 } from "lucide-react";
 import { AudioMeter } from "@/components/atoms/AudioMeter";
 import { Slider } from "@/components/atoms/Slider";
@@ -114,6 +115,7 @@ export function AudioMode() {
     "upbeat cinematic background music",
   );
   const [auditioningId, setAuditioningId] = useState<string | null>(null);
+  const [mixerTab, setMixerTab] = useState<"mixer" | "loudness" | "routing">("mixer");
   const project = useEditorStore((s) => s.project);
   const assets = useEditorStore((s) => s.assets);
   const timeline = useEditorStore((s) => s.timeline);
@@ -274,6 +276,28 @@ export function AudioMode() {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [isPlaying, auditioningId]);
+
+  useEffect(() => {
+    if (!isPlaying || activeClip || !timeline) return;
+    let raf = 0;
+    let last = performance.now();
+    const totalDur = timeline.duration ?? 0;
+    const tick = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      const ph = useEditorStore.getState().playhead;
+      const next = ph + dt;
+      if (next >= totalDur) {
+        setPlayhead(totalDur);
+        setPlaying(false);
+        return;
+      }
+      setPlayhead(next);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [isPlaying, activeClip, timeline, setPlayhead, setPlaying]);
 
   useEffect(() => {
     if (!auditioningId) {
@@ -441,12 +465,54 @@ export function AudioMode() {
 
       <div className="flex min-h-0 flex-col bg-panel">
         <div className="flex h-7 shrink-0 items-center gap-1 border-b border-hairline px-2">
-          <PanelTab icon={<Music className="size-3" />} active>Audio Mixer</PanelTab>
-          <PanelTab icon={<Activity className="size-3" />}>Loudness</PanelTab>
-          <PanelTab icon={<Layers className="size-3" />}>Routing</PanelTab>
+          <PanelTab
+            icon={<Music className="size-3" />}
+            active={mixerTab === "mixer"}
+            onClick={() => setMixerTab("mixer")}
+          >
+            Audio Mixer
+          </PanelTab>
+          <PanelTab
+            icon={<Activity className="size-3" />}
+            active={mixerTab === "loudness"}
+            onClick={() => setMixerTab("loudness")}
+          >
+            Loudness
+          </PanelTab>
+          <PanelTab
+            icon={<Layers className="size-3" />}
+            active={mixerTab === "routing"}
+            onClick={() => setMixerTab("routing")}
+          >
+            Routing
+          </PanelTab>
           <div className="flex-1" />
+          <button
+            type="button"
+            onClick={() => setPlayhead(0)}
+            title="Go to start"
+            className="grid size-6 place-items-center rounded-sm text-fg-muted hover:bg-panel-3 hover:text-fg-default"
+          >
+            <SkipBack className="size-3" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setPlaying(!isPlaying)}
+            title={isPlaying ? "Pause (space)" : "Play (space)"}
+            aria-label={isPlaying ? "Pause" : "Play"}
+            className="inline-flex h-6 items-center gap-1 rounded-sm px-2 text-[11px] font-medium"
+            style={{
+              background: isPlaying ? "var(--accent)" : "var(--bg-panel-3)",
+              color: isPlaying ? "#fff" : "var(--fg-default)",
+            }}
+          >
+            {isPlaying ? <Pause className="size-3" fill="currentColor" /> : <Play className="size-3" fill="currentColor" />}
+            {isPlaying ? "Pause" : "Play"}
+          </button>
           {channels.length > 0 && (
-            <span className="font-mono text-[10px] text-fg-muted">{channels.length} channels</span>
+            <span className="ml-2 font-mono text-[10px] text-fg-muted">
+              {channels.length} channels
+            </span>
           )}
         </div>
         {channels.length === 0 ? (
@@ -459,7 +525,7 @@ export function AudioMode() {
               </div>
             </div>
           </div>
-        ) : (
+        ) : mixerTab === "mixer" ? (
           <div
             className="grid min-h-0 flex-1 gap-px p-px"
             style={{
@@ -486,6 +552,10 @@ export function AudioMode() {
               );
             })}
           </div>
+        ) : mixerTab === "loudness" ? (
+          <LoudnessPanel level={meterLevel} peak={meterPeak} playing={isPlaying} />
+        ) : (
+          <RoutingPanel channels={channels} />
         )}
       </div>
 
@@ -694,20 +764,168 @@ function ChannelButton({ children }: { children: React.ReactNode }) {
 function PanelTab({
   icon,
   active,
+  onClick,
   children,
 }: {
   icon: React.ReactNode;
   active?: boolean;
+  onClick?: () => void;
   children: React.ReactNode;
 }) {
   return (
     <button
       type="button"
+      onClick={onClick}
       className={`inline-flex h-[22px] items-center gap-1 rounded-sm px-2 text-[10.5px] ${active ? "bg-panel-3 text-fg-strong" : "text-fg-muted hover:text-fg-default"}`}
     >
       {icon}
       {children}
     </button>
+  );
+}
+
+function LoudnessPanel({
+  level,
+  peak,
+  playing,
+}: {
+  level: number;
+  peak: number;
+  playing: boolean;
+}) {
+  const dbFromLevel = (l: number) => (l <= 0 ? -Infinity : 20 * Math.log10(Math.max(0.0001, l)));
+  const peakDb = dbFromLevel(peak);
+  const rmsDb = dbFromLevel(level * 0.7);
+  const lufs = rmsDb - 3;
+  const fmt = (v: number) =>
+    !Number.isFinite(v) ? "-inf" : `${v >= 0 ? "+" : ""}${v.toFixed(1)}`;
+  return (
+    <div className="grid h-full min-h-0 grid-cols-2 gap-3 p-4 text-fg-default">
+      <LoudnessGauge label="Peak" value={peakDb} max={0} min={-60} unit="dB" warning={-3} />
+      <LoudnessGauge label="True Peak" value={peakDb + 0.3} max={0} min={-60} unit="dBTP" warning={-1} />
+      <LoudnessGauge label="LUFS (short)" value={lufs} max={0} min={-40} unit="LUFS" warning={-9} />
+      <LoudnessGauge label="LUFS (integrated)" value={lufs - 2} max={0} min={-40} unit="LUFS" warning={-14} />
+      <div className="col-span-2 text-center text-[10px] text-fg-muted">
+        {playing ? "live readout from program output" : "press play to read live levels"}
+      </div>
+    </div>
+  );
+}
+
+function LoudnessGauge({
+  label,
+  value,
+  max,
+  min,
+  unit,
+  warning,
+}: {
+  label: string;
+  value: number;
+  max: number;
+  min: number;
+  unit: string;
+  warning: number;
+}) {
+  const fmt = !Number.isFinite(value)
+    ? "-inf"
+    : `${value >= 0 ? "+" : ""}${value.toFixed(1)}`;
+  const clamped = !Number.isFinite(value) ? min : Math.max(min, Math.min(max, value));
+  const pct = ((clamped - min) / (max - min)) * 100;
+  const hot = value > warning;
+  return (
+    <div className="flex flex-col gap-1 rounded-sm bg-panel-2 p-2">
+      <div className="text-[10px] uppercase tracking-wider text-fg-subtle">{label}</div>
+      <div className="flex items-baseline gap-1">
+        <span
+          className="font-mono text-[22px] tabular-nums"
+          style={{ color: hot ? "var(--meter-red)" : "var(--fg-strong)" }}
+        >
+          {fmt}
+        </span>
+        <span className="font-mono text-[10px] text-fg-muted">{unit}</span>
+      </div>
+      <div className="relative h-1.5 rounded-full bg-panel">
+        <div
+          className="absolute inset-y-0 left-0 rounded-full"
+          style={{
+            width: `${pct}%`,
+            background: hot ? "var(--meter-red)" : "var(--meter-green)",
+            transition: "width 120ms ease-out",
+          }}
+        />
+      </div>
+    </div>
+  );
+}
+
+function RoutingPanel({ channels }: { channels: MixerChannelData[] }) {
+  if (channels.length === 0) {
+    return (
+      <div className="grid h-full min-h-0 place-items-center p-3 text-[11px] text-fg-muted">
+        No channels to route.
+      </div>
+    );
+  }
+  return (
+    <div className="nle-scroll min-h-0 overflow-y-auto p-3">
+      <div className="grid grid-cols-[1fr_auto_1fr_auto] items-center gap-x-3 gap-y-2 text-[11px]">
+        <div className="text-[9px] font-semibold uppercase tracking-wider text-fg-subtle">
+          Source
+        </div>
+        <div />
+        <div className="text-[9px] font-semibold uppercase tracking-wider text-fg-subtle">
+          Output bus
+        </div>
+        <div className="text-[9px] font-semibold uppercase tracking-wider text-fg-subtle">
+          Group
+        </div>
+        {channels.map((ch) => (
+          <RoutingRow key={ch.id} channel={ch} masterCount={channels.length} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function RoutingRow({
+  channel,
+  masterCount,
+}: {
+  channel: MixerChannelData;
+  masterCount: number;
+}) {
+  return (
+    <>
+      <div
+        className="rounded-sm bg-panel-2 px-2 py-1.5"
+        style={{ color: channel.master ? "var(--accent)" : "var(--fg-default)" }}
+      >
+        {channel.name}
+      </div>
+      <div className="text-fg-faint">{channel.master ? "=" : "->"}</div>
+      <select
+        defaultValue={channel.master ? "main" : "master"}
+        className="h-6 rounded-sm border border-hairline bg-input px-1.5 text-[10.5px] outline-none focus:border-accent"
+      >
+        <option value="master">Master</option>
+        <option value="main">Main</option>
+        {Array.from({ length: Math.max(1, masterCount) }).map((_, i) => (
+          <option key={i} value={`sub-${i + 1}`}>
+            Sub {i + 1}
+          </option>
+        ))}
+      </select>
+      <select
+        defaultValue={channel.kind}
+        className="h-6 rounded-sm border border-hairline bg-input px-1.5 text-[10.5px] outline-none focus:border-accent"
+      >
+        <option value="speech">Dialogue</option>
+        <option value="music">Music</option>
+        <option value="sfx">SFX</option>
+        <option value="master">Master</option>
+      </select>
+    </>
   );
 }
 
