@@ -13,18 +13,25 @@
     "@frameos/brand": "workspace:*",
     "@frameos/sfx": "workspace:*",
     "@frameos/ui-mocks": "workspace:*",
+    "@react-three/drei": "9.117.0",
+    "@react-three/fiber": "8.17.10",
+    "@react-three/postprocessing": "2.16.0",
     "@remotion/cli": "4.0.462",
     "@remotion/google-fonts": "4.0.462",
     "@remotion/media": "4.0.462",
+    "@remotion/three": "4.0.462",
     "@remotion/zod-types": "4.0.462",
+    "postprocessing": "6.37.4",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "remotion": "4.0.462",
+    "three": "0.157.0",
     "zod": "4.3.6"
   },
   "devDependencies": {
     "@types/react": "18.3.12",
     "@types/react-dom": "18.3.1",
+    "@types/three": "0.157.0",
     "typescript": "5.6.3"
   }
 }
