@@ -79,6 +79,7 @@ export interface RenderJob {
   pct?: number;
   sizeBytes?: number;
   signedUrl?: string;
+  localPath?: string;
   error?: string;
   startedAt: number;
   finishedAt?: number;
