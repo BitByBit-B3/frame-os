@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Player, type PlayerRef } from "@remotion/player";
-import { AbsoluteFill, OffthreadVideo, Sequence } from "remotion";
+import { AbsoluteFill, Img, OffthreadVideo, Sequence } from "remotion";
 import { Film, Loader2 } from "lucide-react";
 import { useEditorStore } from "@/stores/editor-store";
 import { apiClient } from "@/lib/api";
-import type { Clip, Timeline } from "@/types/timeline";
+import type { Clip, ImageStill, Timeline } from "@/types/timeline";
 
 const FPS = 30;
 const DEFAULT_DIMS = { width: 1280, height: 720 };
@@ -22,6 +22,8 @@ interface CompositionProps {
 function FrameOSComposition({ timeline, assetUrls }: CompositionProps) {
   const videoTrack = timeline.tracks.find((t) => t.kind === "video");
   const clips: Clip[] = videoTrack?.clips ?? [];
+  const imageTrack = timeline.tracks.find((t) => t.kind === "image");
+  const stills: ImageStill[] = imageTrack?.image_stills ?? [];
 
   return (
     <AbsoluteFill style={{ backgroundColor: "black" }}>
@@ -45,6 +47,26 @@ function FrameOSComposition({ timeline, assetUrls }: CompositionProps) {
           </Sequence>
         );
       })}
+      {stills.map((still) => {
+        const src = assetUrls[still.source];
+        if (!src) return null;
+        const fromFrames = Math.max(0, Math.round(still.start * FPS));
+        const durFrames = Math.max(1, Math.round(still.duration * FPS));
+        return (
+          <Sequence
+            key={still.id}
+            from={fromFrames}
+            durationInFrames={durFrames}
+          >
+            <AbsoluteFill style={{ backgroundColor: "black" }}>
+              <Img
+                src={src}
+                style={{ width: "100%", height: "100%", objectFit: "contain" }}
+              />
+            </AbsoluteFill>
+          </Sequence>
+        );
+      })}
     </AbsoluteFill>
   );
 }
@@ -58,6 +80,7 @@ export function Preview() {
   const setPlaying = useEditorStore((s) => s.setPlaying);
   const [autoBuilding, setAutoBuilding] = useState(false);
   const [buildError, setBuildError] = useState<string | null>(null);
+  const [sourceDims, setSourceDims] = useState<{ width: number; height: number } | null>(null);
   const lastBuiltForRef = useRef<string | null>(null);
   const playerRef = useRef<PlayerRef>(null);
 
@@ -70,6 +93,33 @@ export function Preview() {
   }, [assets]);
 
   const activeAsset = assets.find((a) => a.id === activeAssetId);
+
+  useEffect(() => {
+    setSourceDims(null);
+    const url = activeAsset?.signedUrl;
+    const kind = activeAsset?.kind;
+    if (!url) return;
+    if (kind === "audio") return;
+    if (kind === "image") {
+      const img = new window.Image();
+      img.onload = () => {
+        if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+          setSourceDims({ width: img.naturalWidth, height: img.naturalHeight });
+        }
+      };
+      img.src = url;
+      return;
+    }
+    const v = document.createElement("video");
+    v.preload = "metadata";
+    v.muted = true;
+    v.onloadedmetadata = () => {
+      if (v.videoWidth > 0 && v.videoHeight > 0) {
+        setSourceDims({ width: v.videoWidth, height: v.videoHeight });
+      }
+    };
+    v.src = url;
+  }, [activeAsset?.signedUrl, activeAsset?.kind]);
 
   useEffect(() => {
     if (!activeAssetId) return;
@@ -124,23 +174,59 @@ export function Preview() {
     };
   }, [timeline, setPlayhead, setPlaying]);
 
+  const previewAspectRatio = sourceDims
+    ? `${sourceDims.width} / ${sourceDims.height}`
+    : "16 / 9";
+
   if (!timeline || timeline.tracks.length === 0) {
     if (activeAsset?.signedUrl) {
       return (
         <div className="relative flex h-full items-center justify-center p-6">
-          <div className="w-full max-w-3xl overflow-hidden rounded-md border border-outline-variant bg-surface-container-high">
-            <video
-              key={activeAsset.id}
-              src={activeAsset.signedUrl}
-              controls
-              onTimeUpdate={(e) =>
-                setPlayhead((e.target as HTMLVideoElement).currentTime)
-              }
-              onPlay={() => setPlaying(true)}
-              onPause={() => setPlaying(false)}
-              className="w-full"
-              style={{ aspectRatio: "16/9", objectFit: "contain", backgroundColor: "black" }}
-            />
+          <div
+            className="overflow-hidden rounded-md border border-outline-variant bg-black"
+            style={{
+              width: "100%",
+              maxWidth: 768,
+              maxHeight: "calc(100vh - 12rem)",
+              aspectRatio: previewAspectRatio,
+            }}
+          >
+            {activeAsset.kind === "image" ? (
+              <img
+                key={activeAsset.id}
+                src={activeAsset.signedUrl}
+                alt={activeAsset.filename}
+                className="h-full w-full"
+                style={{ objectFit: "contain", backgroundColor: "black" }}
+              />
+            ) : activeAsset.kind === "audio" ? (
+              <div className="flex h-full w-full items-center justify-center bg-black p-6">
+                <audio
+                  key={activeAsset.id}
+                  src={activeAsset.signedUrl}
+                  controls
+                  onTimeUpdate={(e) =>
+                    setPlayhead((e.target as HTMLAudioElement).currentTime)
+                  }
+                  onPlay={() => setPlaying(true)}
+                  onPause={() => setPlaying(false)}
+                  className="w-full"
+                />
+              </div>
+            ) : (
+              <video
+                key={activeAsset.id}
+                src={activeAsset.signedUrl}
+                controls
+                onTimeUpdate={(e) =>
+                  setPlayhead((e.target as HTMLVideoElement).currentTime)
+                }
+                onPlay={() => setPlaying(true)}
+                onPause={() => setPlaying(false)}
+                className="h-full w-full"
+                style={{ objectFit: "contain", backgroundColor: "black" }}
+              />
+            )}
           </div>
           {autoBuilding && (
             <div className="absolute inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm">
@@ -171,7 +257,8 @@ export function Preview() {
   }
 
   const aspect = timeline.metadata.target_aspect ?? "16:9";
-  const dims = DIMS[aspect] ?? DEFAULT_DIMS;
+  const fallbackDims = DIMS[aspect] ?? DEFAULT_DIMS;
+  const dims = sourceDims ?? fallbackDims;
   const durationFrames = Math.max(1, Math.round(timeline.duration * FPS));
 
   return (
@@ -181,6 +268,7 @@ export function Preview() {
         style={{
           width: "100%",
           maxWidth: 768,
+          maxHeight: "calc(100vh - 12rem)",
           aspectRatio: `${dims.width} / ${dims.height}`,
         }}
       >

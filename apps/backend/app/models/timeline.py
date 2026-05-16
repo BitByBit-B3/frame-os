@@ -44,7 +44,15 @@ class MusicSlot(BaseModel):
     status: Literal["pending", "generating", "ready", "failed"] = "pending"
 
 
-TrackKind = Literal["video", "audio", "captions", "broll", "music"]
+class ImageStill(BaseModel):
+    id: str
+    source: str
+    start: float
+    duration: float
+    transform: ClipTransform = Field(default_factory=ClipTransform)
+
+
+TrackKind = Literal["video", "audio", "captions", "broll", "music", "image"]
 
 
 class Track(BaseModel):
@@ -53,6 +61,7 @@ class Track(BaseModel):
     captions: list[Caption] = []
     broll: list[BRollSlot] = []
     music: list[MusicSlot] = []
+    image_stills: list[ImageStill] = []
 
 
 class TimelineMetadata(BaseModel):

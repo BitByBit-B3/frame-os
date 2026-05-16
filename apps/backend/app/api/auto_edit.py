@@ -1,19 +1,21 @@
 import structlog
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from google import genai
 from google.genai import types
 from pydantic import BaseModel
 
-from app.api.analysis import AnalysisRequest, analyze
+from app.api.analysis import AnalysisRequest, _do_analyze
+from app.core.llm import LLMProvider, provider_from_header
 from app.core.prompts import AUTO_EDIT_PROMPT_TEMPLATE
 from app.core.registry import get_asset
-from app.core.settings import settings
+from app.core.settings import is_real_gemini_key, settings
 from app.models.analysis import Analysis
 from app.models.timeline import (
     BRollSlot,
     Caption,
     Clip,
     ClipTransform,
+    ImageStill,
     MusicSlot,
     Timeline,
     TimelineMetadata,
@@ -36,14 +38,21 @@ class AutoEditResponse(BaseModel):
 
 
 @router.post("", response_model=AutoEditResponse)
-async def auto_edit(request: AutoEditRequest) -> AutoEditResponse:
+async def auto_edit(
+    request: AutoEditRequest,
+    provider: LLMProvider = Depends(provider_from_header),
+) -> AutoEditResponse:
     record = get_asset(request.asset_id)
     if record is None:
         raise HTTPException(404, f"asset {request.asset_id} not found")
 
-    analysis = await analyze(AnalysisRequest(asset_id=request.asset_id))
+    analysis = await _do_analyze(AnalysisRequest(asset_id=request.asset_id), provider)
 
-    if settings.gemini_api_key:
+    if record.kind == "image":
+        timeline = _image_timeline(request.asset_id, analysis)
+        return AutoEditResponse(timeline=timeline, analysis=analysis, stubbed=False)
+
+    if provider.name == "gemini" and is_real_gemini_key() and record.kind == "video":
         try:
             timeline = await _gemini_timeline(request.goal, analysis)
             return AutoEditResponse(timeline=timeline, analysis=analysis, stubbed=False)
@@ -77,6 +86,36 @@ async def _gemini_timeline(goal: str, analysis: Analysis) -> Timeline:
     if not isinstance(timeline, Timeline):
         raise RuntimeError("Gemini Flash returned unparseable timeline")
     return timeline
+
+
+def _image_timeline(asset_id: str, analysis: Analysis) -> Timeline:
+    duration = 3.0
+    caption_text = analysis.segments[0].label if analysis.segments else "image"
+    return Timeline(
+        duration=duration,
+        tracks=[
+            Track(
+                kind="image",
+                image_stills=[
+                    ImageStill(
+                        id="i0",
+                        source=asset_id,
+                        start=0.0,
+                        duration=duration,
+                    )
+                ],
+            ),
+            Track(
+                kind="captions",
+                captions=[Caption(text=caption_text, start=0.0, end=duration, style="default")],
+            ),
+        ],
+        metadata=TimelineMetadata(
+            target_aspect="16:9",
+            target_duration=duration,
+            virality_score=analysis.virality_score,
+        ),
+    )
 
 
 def _stub_timeline(asset_id: str, analysis: Analysis) -> Timeline:

@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Optional
+from typing import Literal, Optional
 
 from app.models.timeline import Timeline
 
@@ -13,6 +13,7 @@ class AssetRecord:
     content_type: str
     gemini_file_name: Optional[str] = None
     duration_seconds: Optional[float] = None
+    kind: Literal["video", "image", "audio"] = "video"
 
 
 @dataclass

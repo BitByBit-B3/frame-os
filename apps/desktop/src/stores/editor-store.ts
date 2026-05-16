@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import type { Caption, Timeline } from "@/types/timeline";
+import type { Caption, ImageStill, Timeline } from "@/types/timeline";
 
 export type LLMProvider = "gemini" | "local";
 
@@ -12,6 +12,8 @@ export interface Project {
 
 export type PipelineState = "idle" | "running" | "ok" | "failed";
 
+export type AssetKind = "video" | "image" | "audio";
+
 export interface Asset {
   id: string;
   filename: string;
@@ -20,6 +22,7 @@ export interface Asset {
   geminiFileName: string | null;
   durationSeconds: number | null;
   contentType: string;
+  kind: AssetKind;
   status: "uploading" | "processing" | "ready" | "failed";
   pipeline: {
     upload: PipelineState;
@@ -60,6 +63,7 @@ interface EditorStore {
   trimClip: (clipId: string, inSeconds: number, outSeconds: number) => void;
   deleteClip: (clipId: string) => void;
   addCaption: (caption: Caption) => void;
+  addImageStill: (still: ImageStill) => void;
   reset: () => void;
 }
 
@@ -143,6 +147,20 @@ export const useEditorStore = create<EditorStore>()(
           const hasCaptionsTrack = tracks.some((t) => t.kind === "captions");
           if (!hasCaptionsTrack) {
             tracks.push({ kind: "captions", captions: [caption] });
+          }
+          return { timeline: { ...s.timeline, tracks } };
+        }),
+      addImageStill: (still) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          const tracks = s.timeline.tracks.map((t) =>
+            t.kind === "image"
+              ? { ...t, image_stills: [...(t.image_stills ?? []), still] }
+              : t,
+          );
+          const hasImageTrack = tracks.some((t) => t.kind === "image");
+          if (!hasImageTrack) {
+            tracks.push({ kind: "image", image_stills: [still] });
           }
           return { timeline: { ...s.timeline, tracks } };
         }),

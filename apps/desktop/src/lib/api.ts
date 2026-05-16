@@ -33,6 +33,9 @@ const ProvidersResponseSchema = z.object({
 export type ProviderStatus = z.infer<typeof ProviderStatusSchema>;
 export type ProvidersResponse = z.infer<typeof ProvidersResponseSchema>;
 
+const AssetKindSchema = z.enum(["video", "image", "audio"]);
+export type AssetKind = z.infer<typeof AssetKindSchema>;
+
 const AssetSummarySchema = z.object({
   asset_id: z.string(),
   filename: z.string(),
@@ -42,8 +45,14 @@ const AssetSummarySchema = z.object({
   gemini_file_name: z.string().nullable(),
   duration_seconds: z.number().nullable(),
   content_type: z.string(),
+  kind: AssetKindSchema.optional(),
 });
-export type AssetSummary = z.infer<typeof AssetSummarySchema>;
+type RawAssetSummary = z.infer<typeof AssetSummarySchema>;
+export type AssetSummary = Omit<RawAssetSummary, "kind"> & { kind: AssetKind };
+
+function normalizeAssetSummary(raw: RawAssetSummary): AssetSummary {
+  return { ...raw, kind: raw.kind ?? "video" };
+}
 
 const TimelineSchema = z.object({
   duration: z.number(),
@@ -147,7 +156,7 @@ async function uploadAsset(file: File): Promise<AssetSummary> {
     const text = await response.text().catch(() => "");
     throw new Error(`upload failed -> ${response.status} ${text}`);
   }
-  return AssetSummarySchema.parse(await response.json());
+  return normalizeAssetSummary(AssetSummarySchema.parse(await response.json()));
 }
 
 export interface ToolCallEvent {
@@ -355,7 +364,10 @@ export const apiClient = {
   health: () => getJSON("/health", HealthSchema),
   providers: () => getJSON("/providers", ProvidersResponseSchema),
   uploadAsset,
-  listAssets: () => getJSON("/assets", z.array(AssetSummarySchema)),
+  listAssets: async (): Promise<AssetSummary[]> =>
+    (await getJSON("/assets", z.array(AssetSummarySchema))).map(
+      normalizeAssetSummary,
+    ),
   autoEdit: (assetId: string, goal: string) =>
     postJSON("/auto-edit", { asset_id: assetId, goal }, AutoEditResponseSchema),
   exportTimeline: (assetId: string, timeline: unknown) =>

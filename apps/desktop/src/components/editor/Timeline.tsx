@@ -3,10 +3,11 @@ import { useEditorStore } from "@/stores/editor-store";
 import { cn } from "@/lib/utils";
 import type { TrackKind } from "@/types/timeline";
 
-const TRACK_KINDS: TrackKind[] = ["video", "captions", "broll", "music"];
+const TRACK_KINDS: TrackKind[] = ["video", "image", "captions", "broll", "music"];
 const TRACK_LABEL: Record<TrackKind, string> = {
   video: "video",
   audio: "audio",
+  image: "image",
   captions: "captions",
   broll: "b-roll",
   music: "music",
@@ -129,6 +130,24 @@ export function Timeline() {
                         title={slot.keyword ?? slot.id}
                       >
                         <div className="truncate">{slot.keyword ?? slot.id}</div>
+                      </div>
+                    );
+                  })}
+
+                {kind === "image" &&
+                  duration > 0 &&
+                  track?.image_stills?.map((still) => {
+                    const width = pctOf(still.duration);
+                    const left = pctOf(still.start);
+                    const label = still.source.split("/").pop() ?? still.id;
+                    return (
+                      <div
+                        key={still.id}
+                        style={{ left: `${left}%`, width: `${width}%` }}
+                        className="absolute inset-y-2 overflow-hidden rounded-xs border border-secondary/50 bg-secondary/20 px-1 text-[10px] text-on-surface"
+                        title={label}
+                      >
+                        <div className="truncate">{label}</div>
                       </div>
                     );
                   })}

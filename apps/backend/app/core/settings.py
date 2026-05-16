@@ -38,3 +38,8 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+
+def is_real_gemini_key() -> bool:
+    key = settings.gemini_api_key
+    return bool(key) and key != "REPLACE_ME"

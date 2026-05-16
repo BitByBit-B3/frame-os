@@ -2,15 +2,18 @@ import tempfile
 from pathlib import Path
 
 import structlog
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from google import genai
 from google.genai import types
 from pydantic import BaseModel
+from qdrant_client.http.models import FieldCondition, Filter, MatchValue
 
 from app.core import ffmpeg as ffmpeg_helper
+from app.core.llm import LLMProvider, provider_from_header
 from app.core.prompts import ANALYSIS_PROMPT
-from app.core.registry import get_asset
-from app.core.settings import settings
+from app.core.qdrant import get_qdrant
+from app.core.registry import AssetRecord, get_asset
+from app.core.settings import is_real_gemini_key, settings
 from app.core.storage import storage
 from app.models.analysis import Analysis, Chapter, ScoredSegment
 
@@ -23,12 +26,27 @@ class AnalysisRequest(BaseModel):
 
 
 @router.post("", response_model=Analysis)
-async def analyze(request: AnalysisRequest) -> Analysis:
+async def analyze(
+    request: AnalysisRequest,
+    provider: LLMProvider = Depends(provider_from_header),
+) -> Analysis:
+    return await _do_analyze(request, provider)
+
+
+async def _do_analyze(request: AnalysisRequest, provider: LLMProvider) -> Analysis:
     record = get_asset(request.asset_id)
     if record is None:
         raise HTTPException(404, f"asset {request.asset_id} not found")
 
-    if settings.gemini_api_key and record.gemini_file_name:
+    if record.kind == "image":
+        return await _image_analysis(request.asset_id, record)
+
+    if (
+        provider.name == "gemini"
+        and is_real_gemini_key()
+        and record.gemini_file_name
+        and record.kind == "video"
+    ):
         try:
             return await _gemini_analysis(request.asset_id, record.gemini_file_name)
         except Exception as exc:  # noqa: BLE001
@@ -67,6 +85,56 @@ async def _gemini_analysis(asset_id: str, gemini_file_name: str) -> Analysis:
         segments=len(parsed.segments),
     )
     return parsed
+
+
+async def _image_analysis(asset_id: str, record: AssetRecord) -> Analysis:
+    caption = await _fetch_image_caption(asset_id)
+    duration = 3.0
+    segment = ScoredSegment(
+        start_seconds=0.0,
+        end_seconds=duration,
+        label=caption or "image",
+        transcript_excerpt=caption or "(image, no transcript)",
+        virality_score=50.0,
+        b_roll_keywords=[],
+    )
+    return Analysis(
+        asset_id=asset_id,
+        duration_seconds=duration,
+        transcript_index=caption or "",
+        segments=[segment],
+        chapters=[Chapter(start_seconds=0.0, title="image")],
+        retention_curve=[1.0, 1.0, 1.0],
+        heatmap=[0.0, 0.0, 0.0],
+        music_mood="neutral",
+        virality_score=50.0,
+    )
+
+
+async def _fetch_image_caption(asset_id: str) -> str:
+    qdrant = get_qdrant()
+    try:
+        scroll = await qdrant.scroll(
+            collection_name=settings.qdrant_collection,
+            scroll_filter=Filter(
+                must=[
+                    FieldCondition(key="asset_id", match=MatchValue(value=asset_id)),
+                    FieldCondition(key="kind", match=MatchValue(value="frame")),
+                ]
+            ),
+            limit=1,
+            with_payload=True,
+        )
+        points, _ = scroll
+        if points and points[0].payload:
+            return str(points[0].payload.get("text", ""))
+    except Exception as exc:  # noqa: BLE001
+        log.warning(
+            "frameos.analysis.image_caption_lookup_failed",
+            asset_id=asset_id,
+            error=str(exc),
+        )
+    return ""
 
 
 async def _stub_analysis(asset_id: str, s3_key: str, filename: str) -> Analysis:

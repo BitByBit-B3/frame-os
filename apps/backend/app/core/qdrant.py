@@ -1,4 +1,5 @@
 from qdrant_client import AsyncQdrantClient
+from qdrant_client.http.exceptions import UnexpectedResponse
 from qdrant_client.http.models import Distance, VectorParams
 
 from app.core.settings import settings
@@ -19,7 +20,11 @@ async def ensure_collection(
     existing = await client.get_collections()
     if any(c.name == collection for c in existing.collections):
         return
-    await client.create_collection(
-        collection_name=collection,
-        vectors_config=VectorParams(size=vector_size, distance=Distance.COSINE),
-    )
+    try:
+        await client.create_collection(
+            collection_name=collection,
+            vectors_config=VectorParams(size=vector_size, distance=Distance.COSINE),
+        )
+    except UnexpectedResponse as exc:
+        if exc.status_code != 409:
+            raise

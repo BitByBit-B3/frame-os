@@ -3,6 +3,7 @@ import { useDropzone } from "react-dropzone";
 import {
   Upload,
   Video,
+  Music,
   CircleAlert,
   Loader2,
   RefreshCw,
@@ -17,6 +18,7 @@ import { apiClient } from "@/lib/api";
 import {
   useEditorStore,
   type Asset,
+  type AssetKind,
   type PipelineState,
 } from "@/stores/editor-store";
 import { SearchPanel } from "./SearchPanel";
@@ -62,47 +64,87 @@ export function AssetsPanel() {
 
   const preprocessAsset = useCallback(
     async (assetId: string) => {
-      updateAsset(assetId, {
-        status: "processing",
-        pipeline: {
-          upload: "ok",
-          transcript: "running",
-          frames: "running",
-          timeline: "running",
-        },
-      });
+      const current = useEditorStore.getState().assets.find((a) => a.id === assetId);
+      if (!current) return;
+      const kind = current.kind;
 
-      const stepDone = (step: "transcript" | "frames" | "timeline", state: PipelineState) => {
-        const current = useEditorStore.getState().assets.find((a) => a.id === assetId);
-        if (!current) return;
+      const stepDone = (
+        step: "transcript" | "frames" | "timeline",
+        state: PipelineState,
+      ) => {
+        const latest = useEditorStore.getState().assets.find((a) => a.id === assetId);
+        if (!latest) return;
         updateAsset(assetId, {
-          pipeline: { ...current.pipeline, [step]: state },
+          pipeline: { ...latest.pipeline, [step]: state },
         });
       };
 
-      const transcriptJob = apiClient
-        .indexAsset(assetId, { includeFrames: false })
-        .then(() => stepDone("transcript", "ok"))
-        .catch(() => stepDone("transcript", "failed"));
+      const runTimelineJob = (goal: string) =>
+        apiClient
+          .autoEdit(assetId, goal)
+          .then((response) => {
+            const t = response.timeline as unknown as Timeline;
+            updateAsset(assetId, { cachedTimeline: t });
+            if (useEditorStore.getState().activeAssetId === assetId) {
+              setTimeline(t);
+            }
+            stepDone("timeline", "ok");
+          })
+          .catch(() => stepDone("timeline", "failed"));
 
-      const framesJob = apiClient
-        .indexAsset(assetId, { includeFrames: true, frameIntervalSeconds: 10 })
-        .then(() => stepDone("frames", "ok"))
-        .catch(() => stepDone("frames", "failed"));
-
-      const timelineJob = apiClient
-        .autoEdit(assetId, "make a punchy short with captions")
-        .then((response) => {
-          const t = response.timeline as unknown as Timeline;
-          updateAsset(assetId, { cachedTimeline: t });
-          if (useEditorStore.getState().activeAssetId === assetId) {
-            setTimeline(t);
-          }
-          stepDone("timeline", "ok");
-        })
-        .catch(() => stepDone("timeline", "failed"));
-
-      await Promise.allSettled([transcriptJob, framesJob, timelineJob]);
+      if (kind === "image") {
+        updateAsset(assetId, {
+          status: "processing",
+          pipeline: {
+            upload: "ok",
+            transcript: "ok",
+            frames: "running",
+            timeline: "running",
+          },
+        });
+        const captionJob = apiClient
+          .indexAsset(assetId, { includeFrames: false })
+          .then(() => stepDone("frames", "ok"))
+          .catch(() => stepDone("frames", "failed"));
+        const timelineJob = runTimelineJob("use as still");
+        await Promise.allSettled([captionJob, timelineJob]);
+      } else if (kind === "audio") {
+        updateAsset(assetId, {
+          status: "processing",
+          pipeline: {
+            upload: "ok",
+            transcript: "running",
+            frames: "ok",
+            timeline: "running",
+          },
+        });
+        const transcriptJob = apiClient
+          .indexAsset(assetId, { includeFrames: false })
+          .then(() => stepDone("transcript", "ok"))
+          .catch(() => stepDone("transcript", "failed"));
+        const timelineJob = runTimelineJob("audio");
+        await Promise.allSettled([transcriptJob, timelineJob]);
+      } else {
+        updateAsset(assetId, {
+          status: "processing",
+          pipeline: {
+            upload: "ok",
+            transcript: "running",
+            frames: "running",
+            timeline: "running",
+          },
+        });
+        const transcriptJob = apiClient
+          .indexAsset(assetId, { includeFrames: false })
+          .then(() => stepDone("transcript", "ok"))
+          .catch(() => stepDone("transcript", "failed"));
+        const framesJob = apiClient
+          .indexAsset(assetId, { includeFrames: true, frameIntervalSeconds: 10 })
+          .then(() => stepDone("frames", "ok"))
+          .catch(() => stepDone("frames", "failed"));
+        const timelineJob = runTimelineJob("make a punchy short with captions");
+        await Promise.allSettled([transcriptJob, framesJob, timelineJob]);
+      }
 
       const final = useEditorStore.getState().assets.find((a) => a.id === assetId);
       if (!final) return;
@@ -124,6 +166,7 @@ export function AssetsPanel() {
     async (files: File[]) => {
       for (const file of files) {
         const tempId = crypto.randomUUID();
+        const guessedKind = guessKindFromFile(file);
         const placeholder: Asset = {
           id: tempId,
           filename: file.name,
@@ -132,6 +175,7 @@ export function AssetsPanel() {
           geminiFileName: null,
           durationSeconds: null,
           contentType: file.type || "video/mp4",
+          kind: guessedKind,
           status: "uploading",
           pipeline: {
             upload: "running",
@@ -151,6 +195,7 @@ export function AssetsPanel() {
             geminiFileName: result.gemini_file_name,
             durationSeconds: result.duration_seconds,
             contentType: result.content_type,
+            kind: result.kind,
             status: "processing",
             pipeline: {
               upload: "ok",
@@ -179,7 +224,11 @@ export function AssetsPanel() {
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
-    accept: { "video/*": [] },
+    accept: {
+      "video/*": [],
+      "image/*": [".heic", ".heif", ".HEIC", ".HEIF"],
+      "audio/*": [],
+    },
     multiple: true,
   });
 
@@ -222,7 +271,7 @@ export function AssetsPanel() {
         <span className="text-xs">
           {isDragActive
             ? "drop to add"
-            : "drop a video — transcribe + index + build timeline, all on upload"}
+            : "drop a video, image, or audio file — pipeline auto-fires on upload"}
         </span>
       </div>
 
@@ -259,13 +308,22 @@ export function AssetsPanel() {
                   ) : failed ? (
                     <CircleAlert className="size-3 shrink-0 text-error" />
                   ) : (
-                    <Video className="size-3 shrink-0 text-on-surface-variant" />
+                    <KindIcon kind={asset.kind} />
                   )}
                   <span className="truncate font-mono">{asset.filename}</span>
                   {ready && (
                     <CircleCheck className="ml-auto size-3 shrink-0 text-accent-strong" />
                   )}
                 </div>
+
+                {asset.kind === "image" && asset.signedUrl && (
+                  <img
+                    src={asset.signedUrl}
+                    alt={asset.filename}
+                    loading="lazy"
+                    className="ml-5 h-4 w-auto max-w-full rounded-xs object-cover"
+                  />
+                )}
 
                 {(processing || failed) && (
                   <div className="ml-5 flex flex-wrap gap-2 font-mono text-[9px]">
@@ -333,6 +391,7 @@ function toAsset(raw: {
   gemini_file_name: string | null;
   duration_seconds: number | null;
   content_type: string;
+  kind: AssetKind;
 }): Asset {
   return {
     id: raw.asset_id,
@@ -342,6 +401,7 @@ function toAsset(raw: {
     geminiFileName: raw.gemini_file_name,
     durationSeconds: raw.duration_seconds,
     contentType: raw.content_type,
+    kind: raw.kind,
     status: "ready",
     pipeline: {
       upload: "ok",
@@ -350,4 +410,23 @@ function toAsset(raw: {
       timeline: "idle",
     },
   };
+}
+
+const IMAGE_EXT_RE = /\.(heic|heif|jpe?g|png|webp|gif|bmp|tiff?|avif)$/i;
+const AUDIO_EXT_RE = /\.(mp3|wav|m4a|aac|flac|ogg|opus)$/i;
+
+function guessKindFromFile(file: File): AssetKind {
+  if (file.type.startsWith("image/") || IMAGE_EXT_RE.test(file.name)) return "image";
+  if (file.type.startsWith("audio/") || AUDIO_EXT_RE.test(file.name)) return "audio";
+  return "video";
+}
+
+function KindIcon({ kind }: { kind: AssetKind }) {
+  if (kind === "image") {
+    return <ImageIcon className="size-3 shrink-0 text-on-surface-variant" />;
+  }
+  if (kind === "audio") {
+    return <Music className="size-3 shrink-0 text-on-surface-variant" />;
+  }
+  return <Video className="size-3 shrink-0 text-on-surface-variant" />;
 }

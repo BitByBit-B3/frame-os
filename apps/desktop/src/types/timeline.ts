@@ -37,7 +37,15 @@ export interface MusicSlot {
   status: "pending" | "generating" | "ready" | "failed";
 }
 
-export type TrackKind = "video" | "audio" | "captions" | "broll" | "music";
+export interface ImageStill {
+  id: string;
+  source: string;
+  start: number;
+  duration: number;
+  transform?: ClipTransform;
+}
+
+export type TrackKind = "video" | "audio" | "captions" | "broll" | "music" | "image";
 
 export interface Track {
   kind: TrackKind;
@@ -45,6 +53,7 @@ export interface Track {
   captions?: Caption[];
   broll?: BRollSlot[];
   music?: MusicSlot[];
+  image_stills?: ImageStill[];
 }
 
 export interface TimelineMetadata {

@@ -7,7 +7,10 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
 from app.core import gemini_file_api
+from app.core.image_processing import convert_heic_to_jpeg
+from app.core.media_kind import MediaKind, detect_kind, is_heic
 from app.core.registry import AssetRecord, all_assets, get_asset, register_asset
+from app.core.settings import is_real_gemini_key
 from app.core.storage import storage
 
 log = structlog.get_logger()
@@ -23,6 +26,7 @@ class AssetSummary(BaseModel):
     gemini_file_name: str | None
     duration_seconds: float | None
     content_type: str
+    kind: MediaKind
 
 
 @router.post("", response_model=AssetSummary, status_code=201)
@@ -31,38 +35,49 @@ async def upload_asset(file: UploadFile = File(...)) -> AssetSummary:
         raise HTTPException(400, "missing filename")
 
     asset_id = str(uuid.uuid4())
-    extension = Path(file.filename).suffix.lstrip(".") or "mp4"
-    s3_key = f"assets/{asset_id}.{extension}"
+    filename = file.filename
     content_type = file.content_type or "video/mp4"
 
     body = await file.read()
     if len(body) == 0:
         raise HTTPException(400, "empty upload body")
 
+    if is_heic(filename, content_type):
+        body = await convert_heic_to_jpeg(body)
+        stem = Path(filename).stem or "image"
+        filename = f"{stem}.jpg"
+        content_type = "image/jpeg"
+
+    kind = detect_kind(filename, content_type)
+    extension = Path(filename).suffix.lstrip(".") or "mp4"
+    s3_key = f"assets/{asset_id}.{extension}"
+
     await storage.ensure_bucket()
     await storage.put_object(s3_key, body, content_type=content_type)
 
     gemini_file_name: str | None = None
-    with tempfile.NamedTemporaryFile(suffix=f".{extension}", delete=False) as tmp:
-        tmp.write(body)
-        tmp_path = tmp.name
-    try:
-        gemini_file = await gemini_file_api.upload(tmp_path, mime_type=content_type)
-        gemini_file_name = gemini_file.name
-    except Exception as exc:  # noqa: BLE001
-        log.warning(
-            "frameos.assets.gemini_upload_failed",
-            asset_id=asset_id,
-            error=str(exc),
-        )
+    if is_real_gemini_key() and kind == "video":
+        with tempfile.NamedTemporaryFile(suffix=f".{extension}", delete=False) as tmp:
+            tmp.write(body)
+            tmp_path = tmp.name
+        try:
+            gemini_file = await gemini_file_api.upload(tmp_path, mime_type=content_type)
+            gemini_file_name = gemini_file.name
+        except Exception as exc:  # noqa: BLE001
+            log.warning(
+                "frameos.assets.gemini_upload_failed",
+                asset_id=asset_id,
+                error=str(exc),
+            )
 
     record = AssetRecord(
         asset_id=asset_id,
-        filename=file.filename,
+        filename=filename,
         s3_key=s3_key,
         size_bytes=len(body),
         content_type=content_type,
         gemini_file_name=gemini_file_name,
+        kind=kind,
     )
     register_asset(record)
 
@@ -99,4 +114,5 @@ def _to_summary(record: AssetRecord, signed_url: str) -> AssetSummary:
         gemini_file_name=record.gemini_file_name,
         duration_seconds=record.duration_seconds,
         content_type=record.content_type,
+        kind=record.kind,
     )
