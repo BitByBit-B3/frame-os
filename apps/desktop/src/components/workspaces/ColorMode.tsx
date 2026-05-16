@@ -906,23 +906,39 @@ function Parade({ videoRef, previewUrl, width, height }: ParadeProps) {
   const sampleCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const fallbackVideoRef = useRef<HTMLVideoElement | null>(null);
   const rafRef = useRef<number | null>(null);
-  const [taintMode, setTaintMode] = useState(false);
 
   useEffect(() => {
     if (!previewUrl) return;
-    let v = fallbackVideoRef.current;
-    if (!v) {
-      v = document.createElement("video");
-      v.muted = true;
-      v.playsInline = true;
-      v.preload = "auto";
-      v.crossOrigin = "anonymous";
-      fallbackVideoRef.current = v;
-    }
-    if (v.src !== previewUrl) {
-      v.src = previewUrl;
-      v.load();
-    }
+    let cancelled = false;
+    let blobUrl: string | null = null;
+
+    fetch(previewUrl)
+      .then((r) => {
+        if (!r.ok) throw new Error(`stream ${r.status}`);
+        return r.blob();
+      })
+      .then((b) => {
+        if (cancelled) return;
+        blobUrl = URL.createObjectURL(b);
+        let v = fallbackVideoRef.current;
+        if (!v) {
+          v = document.createElement("video");
+          v.muted = true;
+          v.playsInline = true;
+          v.preload = "auto";
+          fallbackVideoRef.current = v;
+        }
+        v.src = blobUrl;
+        v.load();
+      })
+      .catch(() => {
+        void 0;
+      });
+
+    return () => {
+      cancelled = true;
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
+    };
   }, [previewUrl]);
 
   useEffect(() => {
@@ -947,16 +963,24 @@ function Parade({ videoRef, previewUrl, width, height }: ParadeProps) {
       ctx.fillStyle = "#0a0a0c";
       ctx.fillRect(0, 0, width, height);
 
+      const fb = fallbackVideoRef.current;
+      const primary = videoRef.current;
+      if (fb && primary && Number.isFinite(primary.currentTime)) {
+        if (Math.abs(fb.currentTime - primary.currentTime) > 0.2) {
+          try {
+            fb.currentTime = primary.currentTime;
+          } catch {
+            void 0;
+          }
+        }
+      }
+
       const reds = new Float32Array(PARADE_COLUMNS);
       const greens = new Float32Array(PARADE_COLUMNS);
       const blues = new Float32Array(PARADE_COLUMNS);
 
       let haveData = false;
-      const primary = videoRef.current;
-      const fallback = fallbackVideoRef.current;
-      const candidates: (HTMLVideoElement | null)[] = taintMode
-        ? [fallback, primary]
-        : [primary, fallback];
+      const candidates: (HTMLVideoElement | null)[] = [fb, primary];
 
       for (const v of candidates) {
         if (!v || v.videoWidth <= 0 || v.videoHeight <= 0 || v.readyState < 2) continue;
@@ -989,7 +1013,7 @@ function Parade({ videoRef, previewUrl, width, height }: ParadeProps) {
           haveData = true;
           break;
         } catch {
-          if (!taintMode) setTaintMode(true);
+          void 0;
         }
       }
 
@@ -1067,21 +1091,7 @@ function Parade({ videoRef, previewUrl, width, height }: ParadeProps) {
     return () => {
       if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
     };
-  }, [videoRef, width, height, taintMode]);
-
-  useEffect(() => {
-    const fb = fallbackVideoRef.current;
-    if (!fb) return;
-    const primary = videoRef.current;
-    const t = primary?.currentTime ?? 0;
-    if (Number.isFinite(t) && Math.abs(fb.currentTime - t) > 0.25) {
-      try {
-        fb.currentTime = t;
-      } catch {
-        void 0;
-      }
-    }
-  });
+  }, [videoRef, width, height]);
 
   return (
     <canvas
