@@ -418,6 +418,7 @@ function ClipContextMenu({ x, y, clipId, onClose }: ClipContextMenuProps) {
     { label: "Paste", action: "paste", shortcut: "Cmd+V" },
     { label: "Duplicate", action: "duplicate", shortcut: "Cmd+D" },
     { label: "Split at playhead", action: "split", shortcut: "Cmd+K" },
+    { label: "Close gap before", action: "close-gap-before" },
     { label: "Delete", action: "delete", shortcut: "Del" },
     { label: "Ripple delete", action: "ripple", shortcut: "Shift+Del" },
   ];

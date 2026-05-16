@@ -398,6 +398,22 @@ export function Editor() {
         s.splitClipAtPlayhead(clipId);
         return;
       }
+      if (action === "close-gap-before") {
+        const target = findClip(clipId);
+        if (!target || !s.timeline) return;
+        let prevEnd = 0;
+        for (const t of s.timeline.tracks) {
+          for (const c of t.clips ?? []) {
+            if (c.id === clipId) continue;
+            const end = c.start + (c.out - c.in);
+            if (end <= target.start && end > prevEnd) prevEnd = end;
+          }
+        }
+        if (prevEnd < target.start) {
+          s.updateClipStart(clipId, prevEnd);
+        }
+        return;
+      }
     };
     window.addEventListener("frameos:clip-action", onClipAction);
     return () => {

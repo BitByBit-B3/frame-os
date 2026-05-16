@@ -59,9 +59,15 @@ export function ProgramMonitor({ onPinMoment }: ProgramMonitorProps) {
   const resolution =
     aspect === "9:16" ? "1080x1920" : aspect === "1:1" ? "1080x1080" : "1920x1080";
 
-  const sourceAssetId = activeClip?.source ?? activeAssetId ?? null;
-  const sourceAsset = assets.find((a) => a.id === sourceAssetId) ?? null;
+  const sourceAssetId = activeClip?.source ?? null;
+  const sourceAsset = sourceAssetId
+    ? assets.find((a) => a.id === sourceAssetId) ?? null
+    : null;
   const sourceUrl = sourceAsset?.signedUrl ?? "";
+
+  const totalDuration = timeline?.duration ?? 0;
+  const inGap = !activeClip && totalDuration > 0;
+  void activeAssetId;
 
   const sourceTime = useMemo(() => {
     if (!activeClip) return 0;
@@ -108,12 +114,32 @@ export function ProgramMonitor({ onPinMoment }: ProgramMonitorProps) {
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
-    if (isPlaying) {
+    if (isPlaying && activeClip) {
       void v.play().catch(() => {});
     } else {
       v.pause();
     }
-  }, [isPlaying, sourceUrl]);
+  }, [isPlaying, sourceUrl, activeClip]);
+
+  useEffect(() => {
+    if (!isPlaying || activeClip || !timeline) return;
+    let raf = 0;
+    let last = performance.now();
+    const tick = (now: number) => {
+      const dt = (now - last) / 1000;
+      last = now;
+      const next = playhead + dt;
+      if (next >= totalDuration) {
+        setPlayhead(totalDuration);
+        setPlaying(false);
+        return;
+      }
+      setPlayhead(next);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [isPlaying, activeClip, timeline, totalDuration, playhead, setPlayhead, setPlaying]);
 
   return (
     <div className="relative flex min-h-0 min-w-0 items-center justify-center bg-[#0a0a0c]">
@@ -125,7 +151,7 @@ export function ProgramMonitor({ onPinMoment }: ProgramMonitorProps) {
           maxHeight: "calc(100% - 30px)",
         }}
       >
-        {sourceUrl ? (
+        {sourceUrl && activeClip ? (
           <video
             ref={videoRef}
             src={sourceUrl}
@@ -147,6 +173,18 @@ export function ProgramMonitor({ onPinMoment }: ProgramMonitorProps) {
             onEnded={() => setPlaying(false)}
             onError={() => setPlaying(false)}
           />
+        ) : inGap ? (
+          <div className="grid size-full place-items-center bg-black">
+            <span
+              className="rounded-sm px-1.5 py-0.5 font-mono text-[9px]"
+              style={{
+                background: "rgba(255,255,255,0.07)",
+                color: "rgba(255,255,255,0.55)",
+              }}
+            >
+              GAP
+            </span>
+          </div>
         ) : (
           <div className="grid size-full place-items-center bg-[#15151b] text-[10px] text-fg-subtle">
             no program
