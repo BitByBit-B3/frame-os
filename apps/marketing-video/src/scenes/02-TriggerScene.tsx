@@ -6,15 +6,8 @@ import {
   useVideoConfig,
   Easing,
 } from "remotion";
-import { COLORS, ENTRANCE, EXIT, TYPE, loadBrandFonts } from "@frameos/brand";
-import {
-  GlassPanel,
-  Nebula,
-  NeonText,
-  Particles,
-  ScanLines,
-  SynthGrid,
-} from "../primitives";
+import { COLORS, TYPE, loadBrandFonts } from "@frameos/brand";
+import { KeyLight, Vignette } from "../primitives";
 
 loadBrandFonts();
 
@@ -22,157 +15,107 @@ interface TriggerSceneProps {
   command: string;
 }
 
-const TypewriterCommand: React.FC<{ text: string }> = ({ text }) => {
+// Apple-restrained: black void, single cursor blink, slow typewriter in
+// pure white. The accent appears as a slow underline glow only at the
+// very end. No lasers, no horizon sweep, no synthwave grid.
+const Typewriter: React.FC<{ text: string }> = ({ text }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const totalChars = text.length;
-  const typeWindow = fps * 1.4;
-  const charsShown = Math.min(
-    totalChars,
-    Math.floor((frame / typeWindow) * totalChars),
+  const startType = fps * 0.4;
+  const typeWindow = fps * 1.2;
+  const charsShown = Math.max(
+    0,
+    Math.min(
+      text.length,
+      Math.floor(((frame - startType) / typeWindow) * text.length),
+    ),
   );
-  const cursorOn = Math.floor(frame / 10) % 2 === 0;
+  const cursorOn = Math.floor(frame / 14) % 2 === 0;
+  const cursorOpacity = interpolate(frame, [0, fps * 0.3], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const fontSize = 96;
   return (
     <div
       style={{
         fontFamily: TYPE.mono.family,
-        fontSize: 92,
-        fontWeight: 500,
+        fontSize,
+        color: "rgba(245,245,247,0.98)",
         letterSpacing: "-0.02em",
+        fontWeight: 400,
         display: "flex",
         alignItems: "center",
+        height: fontSize * 1.1,
       }}
     >
-      <NeonText text={text.slice(0, charsShown)} color={COLORS.fg} />
+      <span>{text.slice(0, charsShown)}</span>
       <span
         style={{
           display: "inline-block",
-          width: 6,
-          height: 80,
-          background: COLORS.accent,
-          marginLeft: 10,
-          opacity: cursorOn ? 1 : 0,
-          boxShadow: `0 0 18px ${COLORS.accent}, 0 0 40px ${COLORS.accentGlow}`,
+          width: 4,
+          height: fontSize * 0.78,
+          background: "rgba(245,245,247,0.95)",
+          marginLeft: 4,
+          opacity: cursorOpacity * (cursorOn ? 1 : 0),
         }}
       />
     </div>
   );
 };
 
-const HorizonLaser: React.FC = () => {
-  const frame = useCurrentFrame();
-  const { fps, width } = useVideoConfig();
-  const start = fps * 2.1;
-  const t = interpolate(frame, [start, start + 22], [0, 1], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-    easing: Easing.bezier(ENTRANCE[0], ENTRANCE[1], ENTRANCE[2], ENTRANCE[3]),
-  });
-  const fade = interpolate(frame, [start + 32, start + 70], [1, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-    easing: Easing.bezier(EXIT[0], EXIT[1], EXIT[2], EXIT[3]),
-  });
-  return (
-    <>
-      <div
-        style={{
-          position: "absolute",
-          top: "50%",
-          left: 0,
-          width: width * t,
-          height: 3,
-          background: COLORS.fg,
-          boxShadow: `0 0 24px ${COLORS.accent}, 0 0 60px ${COLORS.accent}, 0 0 140px ${COLORS.accentGlow}`,
-          opacity: fade,
-          transformOrigin: "left center",
-        }}
-      />
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          background: `radial-gradient(ellipse 60% 30% at ${t * 100}% 50%, ${COLORS.accentGlow} 0%, transparent 70%)`,
-          opacity: fade * 0.9,
-          mixBlendMode: "screen",
-        }}
-      />
-    </>
-  );
-};
-
-const ImpactFlash: React.FC = () => {
+const AccentUnderline: React.FC<{ textWidthEstimate: number }> = ({
+  textWidthEstimate,
+}) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const start = fps * 1.95;
-  const o = interpolate(frame, [start, start + 4, start + 18], [0, 1, 0], {
+  const start = fps * 2.0;
+  const t = interpolate(frame, [start, start + 18], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+    easing: Easing.bezier(0.22, 1, 0.36, 1),
+  });
+  const fade = interpolate(frame, [start + 40, fps * 4], [1, 0.4], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
   return (
     <div
       style={{
-        position: "absolute",
-        inset: 0,
-        background:
-          "radial-gradient(circle at 50% 50%, rgba(255,255,255,0.7) 0%, rgba(139,92,246,0.4) 30%, transparent 65%)",
-        opacity: o,
-        mixBlendMode: "screen",
-        pointerEvents: "none",
+        marginTop: 20,
+        width: textWidthEstimate * t,
+        height: 2,
+        background: COLORS.fg,
+        boxShadow: `0 0 12px ${COLORS.accent}, 0 0 40px ${COLORS.accent}`,
+        opacity: fade,
+        alignSelf: "flex-start",
       }}
     />
   );
 };
 
 export const TriggerScene: React.FC<TriggerSceneProps> = ({ command }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const cardLift = interpolate(frame, [0, fps * 0.8], [40, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-    easing: Easing.bezier(ENTRANCE[0], ENTRANCE[1], ENTRANCE[2], ENTRANCE[3]),
-  });
-  const cardOpacity = interpolate(frame, [0, fps * 0.6], [0, 1], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
   return (
-    <AbsoluteFill style={{ background: COLORS.bg, perspective: "1600px" }}>
-      <Nebula variant="trigger" />
-      <SynthGrid intensity={1.1} speed={1.6} />
-      <Particles count={50} seed="trig" />
+    <AbsoluteFill style={{ background: "#000" }}>
+      <KeyLight x={0.5} y={-0.1} intensity={0.1} size={1.2} />
       <AbsoluteFill
         style={{
           alignItems: "center",
           justifyContent: "center",
-          transformStyle: "preserve-3d",
         }}
       >
         <div
           style={{
-            transform: `translateY(${cardLift}px)`,
-            opacity: cardOpacity,
-            transformStyle: "preserve-3d",
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "flex-start",
           }}
         >
-          <GlassPanel
-            rotateX={6}
-            width={780}
-            height={210}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              padding: "0 40px",
-            }}
-          >
-            <TypewriterCommand text={command} />
-          </GlassPanel>
+          <Typewriter text={command} />
+          <AccentUnderline textWidthEstimate={command.length * 48} />
         </div>
       </AbsoluteFill>
-      <ImpactFlash />
-      <HorizonLaser />
-      <ScanLines opacity={0.07} />
+      <Vignette intensity={0.55} />
     </AbsoluteFill>
   );
 };

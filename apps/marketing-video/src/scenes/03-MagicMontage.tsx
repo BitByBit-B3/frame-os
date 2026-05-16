@@ -2,51 +2,303 @@ import React from "react";
 import {
   AbsoluteFill,
   interpolate,
-  random,
-  spring,
   useCurrentFrame,
-  useVideoConfig,
+  Easing,
 } from "remotion";
-import {
-  COLORS,
-  SPRING_ARRIVE,
-  TYPE,
-  loadBrandFonts,
-} from "@frameos/brand";
+import { COLORS, TYPE, loadBrandFonts } from "@frameos/brand";
 import {
   FrameOSCaptions,
-  FrameOSChat,
-  FrameOSTimeline,
   LUTBars,
   ThumbnailTile,
   Waveform,
   type CaptionBlock,
-  type Clip,
   type Message,
 } from "@frameos/ui-mocks";
-import {
-  Nebula,
-  Particles,
-  ScanLines,
-  SynthGrid,
-} from "../primitives";
+import { FloorShadow, KeyLight, SlowPush, Vignette } from "../primitives";
 
 loadBrandFonts();
 
-const BEATS: { label: string; userMsg: string }[] = [
-  { label: "cut", userMsg: "Cut this to 60 seconds, vlog vibe" },
-  { label: "broll", userMsg: "Add b-roll where I'm talking about the mountain" },
-  { label: "color", userMsg: "Make it cinematic" },
-  { label: "score", userMsg: "Add music — pensive but hopeful" },
-  { label: "transitions", userMsg: "Smooth transitions between scenes" },
-  { label: "captions", userMsg: "Captions, and find where I mention the launch" },
-  { label: "stabilize", userMsg: "Stabilize the shaky shot and pick a thumbnail" },
+const BEATS: { userMsg: string }[] = [
+  { userMsg: "Cut this to 60 seconds, vlog vibe" },
+  { userMsg: "Add b-roll where I'm talking about the mountain" },
+  { userMsg: "Make it cinematic" },
+  { userMsg: "Add music — pensive but hopeful" },
+  { userMsg: "Smooth transitions between scenes" },
+  { userMsg: "Captions, and find where I mention the launch" },
+  { userMsg: "Stabilize the shaky shot and pick a thumbnail" },
 ];
 
 const BEAT_FRAMES = 60;
 
-const ChatPanel: React.FC = () => {
-  const frame = useCurrentFrame();
+// ─── Subject portrait (talking head / b-roll) ─────────────────────
+const SubjectPortrait: React.FC<{
+  frame: number;
+  type: "talking" | "broll";
+}> = ({ frame, type }) => {
+  if (type === "talking") {
+    const breathe = 1 + Math.sin(frame / 18) * 0.008;
+    return (
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background:
+            "radial-gradient(ellipse 65% 100% at 50% 65%, #2a1a14 0%, #120907 60%, #060304 100%)",
+          transform: `scale(${breathe})`,
+        }}
+      >
+        {/* shoulder silhouette */}
+        <div
+          style={{
+            position: "absolute",
+            bottom: 0,
+            left: "20%",
+            right: "20%",
+            height: "55%",
+            background:
+              "radial-gradient(ellipse 70% 100% at 50% 100%, rgba(0,0,0,0.95) 0%, rgba(0,0,0,0.6) 50%, transparent 100%)",
+            borderRadius: "60% 60% 0 0",
+          }}
+        />
+        {/* head — lit from upper-left */}
+        <div
+          style={{
+            position: "absolute",
+            top: "20%",
+            left: "50%",
+            transform: "translateX(-50%)",
+            width: 220,
+            height: 280,
+            borderRadius: "46% 46% 50% 50%",
+            background:
+              "radial-gradient(ellipse 70% 80% at 35% 35%, rgba(255,215,180,0.85) 0%, rgba(180,130,90,0.55) 45%, rgba(70,40,28,0.85) 80%, transparent 100%)",
+            filter: "blur(1.2px)",
+          }}
+        />
+        {/* rim light */}
+        <div
+          style={{
+            position: "absolute",
+            top: "18%",
+            left: "62%",
+            width: 8,
+            height: 220,
+            background:
+              "linear-gradient(180deg, transparent, rgba(255,200,160,0.45), transparent)",
+            filter: "blur(6px)",
+            borderRadius: 8,
+          }}
+        />
+      </div>
+    );
+  }
+  // b-roll: drone-over-mountain feel
+  const driftX = Math.sin(frame / 80) * 30;
+  const driftY = Math.cos(frame / 120) * 14;
+  return (
+    <div
+      style={{
+        position: "absolute",
+        inset: 0,
+        overflow: "hidden",
+        background:
+          "linear-gradient(180deg, #0a1620 0%, #07131d 40%, #060f17 100%)",
+      }}
+    >
+      <div
+        style={{
+          position: "absolute",
+          left: -50 + driftX,
+          right: -50 - driftX,
+          bottom: 0 + driftY,
+          height: "60%",
+        }}
+      >
+        {/* Far mountain */}
+        <div
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: "75%",
+            background:
+              "linear-gradient(180deg, transparent 0%, #1a2a36 30%, #0c1822 100%)",
+            clipPath:
+              "polygon(0 80%, 8% 50%, 18% 70%, 28% 35%, 40% 55%, 52% 25%, 64% 45%, 76% 20%, 88% 40%, 100% 30%, 100% 100%, 0 100%)",
+            filter: "blur(0.8px)",
+          }}
+        />
+        {/* Near mountain */}
+        <div
+          style={{
+            position: "absolute",
+            left: 0,
+            right: 0,
+            bottom: 0,
+            height: "55%",
+            background:
+              "linear-gradient(180deg, transparent 0%, #0c1620 40%, #060d14 100%)",
+            clipPath:
+              "polygon(0 100%, 0 60%, 12% 35%, 22% 55%, 34% 20%, 48% 45%, 60% 28%, 72% 50%, 86% 25%, 100% 50%, 100% 100%)",
+          }}
+        />
+      </div>
+      {/* atmospheric sun glare */}
+      <div
+        style={{
+          position: "absolute",
+          top: "20%",
+          right: "22%",
+          width: 220,
+          height: 220,
+          borderRadius: "50%",
+          background:
+            "radial-gradient(circle, rgba(255,210,160,0.32) 0%, rgba(255,180,120,0.12) 40%, transparent 70%)",
+          filter: "blur(8px)",
+        }}
+      />
+      {/* lens flare streak */}
+      <div
+        style={{
+          position: "absolute",
+          top: "32%",
+          left: "10%",
+          right: "10%",
+          height: 1,
+          background:
+            "linear-gradient(90deg, transparent 0%, rgba(255,210,160,0.4) 50%, transparent 100%)",
+          filter: "blur(1.5px)",
+        }}
+      />
+    </div>
+  );
+};
+
+// ─── The hero shell (no tilt, Apple-style centered floating panel) ──
+const HeroShell: React.FC<{ frame: number }> = ({ frame }) => {
+  const arrive = interpolate(frame, [0, 24], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+    easing: Easing.bezier(0.22, 1, 0.36, 1),
+  });
+  const lift = interpolate(frame, [0, 24], [24, 0], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+    easing: Easing.bezier(0.22, 1, 0.36, 1),
+  });
+
+  return (
+    <div
+      style={{
+        width: "min(72vw, 1280px)",
+        height: "min(56vw, 720px)",
+        opacity: arrive,
+        transform: `translateY(${lift}px)`,
+        borderRadius: 18,
+        background:
+          "linear-gradient(180deg, rgba(22,22,28,0.96) 0%, rgba(14,14,20,0.96) 100%)",
+        border: "1px solid rgba(255,255,255,0.07)",
+        boxShadow: `
+          0 60px 120px -20px rgba(0,0,0,0.85),
+          0 24px 60px -10px rgba(0,0,0,0.6),
+          0 0 0 1px rgba(255,255,255,0.03),
+          inset 0 1px 0 rgba(255,255,255,0.06)
+        `,
+        overflow: "hidden",
+        display: "grid",
+        gridTemplateColumns: "360px 1fr",
+        gridTemplateRows: "44px 1fr 124px",
+      }}
+    >
+      {/* Title bar */}
+      <div
+        style={{
+          gridRow: 1,
+          gridColumn: "1 / 3",
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          padding: "0 18px",
+          borderBottom: "1px solid rgba(255,255,255,0.04)",
+          background: "rgba(8,8,12,0.4)",
+        }}
+      >
+        <span
+          style={{
+            width: 12,
+            height: 12,
+            borderRadius: "50%",
+            background: "#ef4444",
+          }}
+        />
+        <span
+          style={{
+            width: 12,
+            height: 12,
+            borderRadius: "50%",
+            background: "#eab308",
+          }}
+        />
+        <span
+          style={{
+            width: 12,
+            height: 12,
+            borderRadius: "50%",
+            background: "#22c55e",
+          }}
+        />
+        <div style={{ flex: 1 }} />
+        <div
+          style={{
+            fontFamily: TYPE.mono.family,
+            fontSize: 12,
+            color: "rgba(255,255,255,0.4)",
+            letterSpacing: "0.18em",
+            textTransform: "uppercase",
+          }}
+        >
+          FrameOS · VLOG_LAUNCH
+        </div>
+        <div style={{ flex: 1 }} />
+      </div>
+      {/* chat slot */}
+      <div
+        style={{
+          gridRow: 2,
+          gridColumn: 1,
+          borderRight: "1px solid rgba(255,255,255,0.05)",
+        }}
+      >
+        <ChatColumn frame={frame} />
+      </div>
+      {/* preview slot */}
+      <div
+        style={{
+          gridRow: 2,
+          gridColumn: 2,
+          padding: 18,
+          position: "relative",
+        }}
+      >
+        <PreviewArea frame={frame} />
+      </div>
+      {/* timeline slot */}
+      <div
+        style={{
+          gridRow: 3,
+          gridColumn: "1 / 3",
+          borderTop: "1px solid rgba(255,255,255,0.05)",
+        }}
+      >
+        <TimelineRow frame={frame} />
+      </div>
+    </div>
+  );
+};
+
+// ─── Chat column (clean, Apple Messages-like) ─────────────────────
+const ChatColumn: React.FC<{ frame: number }> = ({ frame }) => {
   const messages: Message[] = BEATS.slice(
     0,
     Math.min(BEATS.length, Math.floor(frame / BEAT_FRAMES) + 1),
@@ -55,211 +307,166 @@ const ChatPanel: React.FC = () => {
     role: "user" as const,
     body: b.userMsg,
   }));
-  return <FrameOSChat messages={messages} />;
-};
-
-const TimelineForFrame: React.FC = () => {
-  const frame = useCurrentFrame();
-  const beat = Math.floor(frame / BEAT_FRAMES);
-  const clipCount = beat === 0 ? Math.min(10, Math.floor(frame / 5) + 1) : 10;
-  const clips: Clip[] = Array.from({ length: clipCount }).map((_, i) => ({
-    id: `c${i}`,
-    startMs: i * 6000,
-    durationMs: 5500,
-    thumbnailHue: (i * 41 + 220) % 360,
-  }));
-  return (
-    <FrameOSTimeline
-      clips={clips}
-      playheadMs={(frame / BEAT_FRAMES) * 7000}
-      viewportMs={60000}
-    />
-  );
-};
-
-const SubjectPortrait: React.FC<{ frame: number; type: "talking" | "broll" }> = ({
-  frame,
-  type,
-}) => {
-  if (type === "talking") {
-    const breathe = 1 + Math.sin(frame / 14) * 0.012;
-    return (
-      <div
-        style={{
-          position: "absolute",
-          inset: 0,
-          background: `
-            radial-gradient(ellipse 38% 56% at 50% 56%, rgba(254,226,200,0.55) 0%, rgba(254,180,140,0.18) 60%, transparent 80%),
-            radial-gradient(ellipse 70% 50% at 50% 100%, rgba(120,60,40,0.6) 0%, transparent 60%),
-            linear-gradient(135deg, #3a2b22 0%, #1c120c 100%)
-          `,
-          transform: `scale(${breathe})`,
-        }}
-      >
-        <div
-          style={{
-            position: "absolute",
-            top: "28%",
-            left: "50%",
-            transform: "translate(-50%, 0)",
-            width: 240,
-            height: 240,
-            borderRadius: "50%",
-            background:
-              "radial-gradient(circle at 50% 40%, rgba(255,220,190,0.7) 0%, rgba(180,120,80,0.4) 70%, transparent 100%)",
-            filter: "blur(2px)",
-          }}
-        />
-      </div>
-    );
-  }
-  const drift = (frame / 60) * 40;
   return (
     <div
       style={{
-        position: "absolute",
-        inset: 0,
-        overflow: "hidden",
-        background: `
-          linear-gradient(180deg, #1d3a4a 0%, #0d1820 40%, #0a0f15 100%)
-        `,
+        height: "100%",
+        padding: "20px 18px",
+        display: "flex",
+        flexDirection: "column",
+        gap: 10,
+        background: "rgba(10,10,14,0.6)",
       }}
     >
       <div
         style={{
-          position: "absolute",
-          bottom: "8%",
-          left: -drift,
-          width: "140%",
-          height: "60%",
-          background: `
-            linear-gradient(135deg, #2c4f5e 0%, transparent 50%),
-            linear-gradient(225deg, #1e3848 0%, transparent 50%),
-            #142632
-          `,
-          clipPath:
-            "polygon(0 60%, 8% 30%, 14% 45%, 22% 18%, 30% 36%, 40% 12%, 48% 40%, 58% 22%, 66% 45%, 74% 18%, 84% 40%, 92% 28%, 100% 50%, 100% 100%, 0 100%)",
+          fontFamily: TYPE.mono.family,
+          fontSize: 11,
+          color: "rgba(255,255,255,0.35)",
+          letterSpacing: "0.22em",
+          textTransform: "uppercase",
+          marginBottom: 6,
         }}
-      />
+      >
+        Conversation
+      </div>
       <div
         style={{
-          position: "absolute",
-          inset: 0,
-          background:
-            "radial-gradient(ellipse 60% 30% at 50% 30%, rgba(255,210,160,0.25) 0%, transparent 60%)",
-          mixBlendMode: "screen",
+          display: "flex",
+          flexDirection: "column",
+          gap: 8,
+          overflow: "hidden",
         }}
-      />
+      >
+        {messages.map((m, idx) => {
+          const msgStart = idx * BEAT_FRAMES;
+          const fadeIn = interpolate(
+            frame,
+            [msgStart, msgStart + 14],
+            [0, 1],
+            { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
+          );
+          const lift = interpolate(
+            frame,
+            [msgStart, msgStart + 18],
+            [10, 0],
+            { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
+          );
+          return (
+            <div
+              key={m.id}
+              style={{
+                background:
+                  "linear-gradient(135deg, rgba(139,92,246,0.92) 0%, rgba(124,75,232,0.92) 100%)",
+                color: "#fff",
+                padding: "10px 14px",
+                borderRadius: 12,
+                fontFamily: TYPE.display.family,
+                fontSize: 13.5,
+                lineHeight: 1.4,
+                opacity: fadeIn,
+                transform: `translateY(${lift}px)`,
+                marginLeft: "auto",
+                maxWidth: "92%",
+                boxShadow: "0 8px 24px -8px rgba(139,92,246,0.45)",
+              }}
+            >
+              {m.body}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 };
 
-const PreviewForFrame: React.FC = () => {
-  const frame = useCurrentFrame();
+// ─── Preview content per beat ────────────────────────────────────
+const PreviewArea: React.FC<{ frame: number }> = ({ frame }) => {
   const beat = Math.floor(frame / BEAT_FRAMES);
   const local = frame % BEAT_FRAMES;
   const t = local / BEAT_FRAMES;
+  const fadeIn = interpolate(local, [0, 12], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
 
-  const previewBox = (content: React.ReactNode, label: string) => (
+  const frameWrap = (content: React.ReactNode, label: string) => (
     <div
       style={{
         position: "relative",
         width: "100%",
         height: "100%",
-        borderRadius: 14,
+        borderRadius: 10,
         overflow: "hidden",
-        border: "1px solid rgba(255,255,255,0.10)",
-        boxShadow:
-          "0 30px 80px -20px rgba(0,0,0,0.7), 0 0 60px rgba(139,92,246,0.18)",
+        border: "1px solid rgba(255,255,255,0.06)",
+        opacity: fadeIn,
       }}
     >
       {content}
       <div
         style={{
           position: "absolute",
-          bottom: 16,
-          left: 16,
-          padding: "8px 14px",
-          borderRadius: 6,
+          bottom: 14,
+          left: 14,
+          padding: "5px 10px",
+          borderRadius: 4,
           background: "rgba(0,0,0,0.55)",
           backdropFilter: "blur(12px)",
-          border: "1px solid rgba(255,255,255,0.08)",
-          color: COLORS.fg,
+          color: "rgba(255,255,255,0.85)",
           fontFamily: TYPE.mono.family,
-          fontSize: 13,
-          letterSpacing: "0.06em",
+          fontSize: 11,
+          letterSpacing: "0.16em",
           textTransform: "uppercase",
         }}
       >
         {label}
       </div>
+      {/* subtle inner shadow / vignette inside preview */}
       <div
         style={{
           position: "absolute",
-          top: 16,
-          right: 16,
-          padding: "6px 10px",
-          borderRadius: 4,
-          background: "rgba(248,113,113,0.18)",
-          border: "1px solid rgba(248,113,113,0.4)",
-          color: "#fda4af",
-          fontFamily: TYPE.mono.family,
-          fontSize: 11,
-          letterSpacing: "0.16em",
-          display: "flex",
-          alignItems: "center",
-          gap: 6,
+          inset: 0,
+          boxShadow:
+            "inset 0 0 80px rgba(0,0,0,0.45), inset 0 0 20px rgba(0,0,0,0.3)",
+          pointerEvents: "none",
         }}
-      >
-        <span
-          style={{
-            width: 8,
-            height: 8,
-            borderRadius: "50%",
-            background: "#fda4af",
-            boxShadow: "0 0 10px #fda4af",
-          }}
-        />
-        REC
-      </div>
+      />
     </div>
   );
 
   switch (beat) {
     case 0: {
-      const cutPulse = interpolate(t, [0, 1], [0, 6]);
-      return previewBox(
+      // Auto-cut: a row of clips, some get removed
+      const cutPulse = Math.floor(t * 12);
+      return frameWrap(
         <div
           style={{
             position: "absolute",
             inset: 0,
             background:
-              "linear-gradient(135deg, #221a16 0%, #0c0c10 100%)",
+              "radial-gradient(ellipse 80% 60% at 50% 50%, #1a1a22 0%, #08080d 100%)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            gap: 8,
+            gap: 6,
+            padding: "0 40px",
           }}
         >
-          {Array.from({ length: 12 }).map((_, i) => {
-            const cut = i < cutPulse;
+          {Array.from({ length: 18 }).map((_, i) => {
+            const removed = i % 3 === 0 && i / 3 < cutPulse;
+            const hue = (i * 17 + 220) % 360;
             return (
               <div
                 key={i}
                 style={{
-                  width: 18,
-                  height: 280,
-                  background: cut
-                    ? `linear-gradient(180deg, hsl(${(i * 23 + 220) % 360} 60% 40%), hsl(${(i * 23 + 220) % 360} 60% 22%))`
-                    : "rgba(255,255,255,0.04)",
-                  border: "1px solid rgba(255,255,255,0.06)",
-                  borderRadius: 4,
-                  boxShadow: cut
-                    ? `0 0 24px ${COLORS.accentGlow}`
-                    : "none",
-                  transform: cut
-                    ? `scaleY(${0.7 + Math.sin(frame / 4 + i) * 0.05})`
-                    : "scaleY(0.4)",
+                  width: 24,
+                  height: removed ? 12 : 320,
+                  borderRadius: 3,
+                  background: removed
+                    ? "rgba(255,255,255,0.06)"
+                    : `linear-gradient(180deg, hsl(${hue} 40% 32%) 0%, hsl(${hue} 45% 18%) 100%)`,
+                  transition: "none",
+                  opacity: removed ? 0.3 : 0.9,
                 }}
               />
             );
@@ -268,198 +475,173 @@ const PreviewForFrame: React.FC = () => {
         "Auto-cutting",
       );
     }
-    case 1:
-      return previewBox(
+    case 1: {
+      const cross = t;
+      return frameWrap(
         <>
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              opacity: t < 0.5 ? 1 : 1 - (t - 0.5) * 2,
-            }}
-          >
+          <div style={{ position: "absolute", inset: 0, opacity: 1 - cross }}>
             <SubjectPortrait frame={frame} type="talking" />
           </div>
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              opacity: t < 0.5 ? 0 : (t - 0.5) * 2,
-            }}
-          >
+          <div style={{ position: "absolute", inset: 0, opacity: cross }}>
             <SubjectPortrait frame={frame} type="broll" />
           </div>
         </>,
-        t < 0.5 ? "Talking head" : "B-roll: mountain drone",
+        cross < 0.5 ? "Talking head" : "B-roll · drone",
       );
-    case 2: {
-      const warm = t;
-      return previewBox(
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            background: `linear-gradient(135deg, hsl(${20 - warm * 8} ${30 + warm * 50}% ${25 + warm * 6}%) 0%, hsl(${35 - warm * 18} ${40 + warm * 30}% ${10 + warm * 4}%) 100%)`,
-          }}
-        >
+    }
+    case 2:
+      return frameWrap(
+        <>
+          <SubjectPortrait frame={frame} type="talking" />
           <div
             style={{
               position: "absolute",
               inset: 0,
-              opacity: 0.85,
-            }}
-          >
-            <SubjectPortrait frame={frame} type="talking" />
-          </div>
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              background: `linear-gradient(135deg, rgba(255,160,80,${warm * 0.25}) 0%, transparent 60%)`,
+              background: `linear-gradient(135deg, rgba(255,130,60,${0.18 + t * 0.18}) 0%, rgba(110,50,90,${0.08 + t * 0.08}) 100%)`,
               mixBlendMode: "overlay",
             }}
           />
-          <div style={{ position: "absolute", top: 16, right: 80 }}>
+          <div style={{ position: "absolute", top: 14, right: 14 }}>
             <LUTBars shift={t * 2 - 1} />
           </div>
-        </div>,
+        </>,
         "Cinematic LUT",
       );
-    }
     case 3:
-      return previewBox(
+      return frameWrap(
         <div
           style={{
             position: "absolute",
             inset: 0,
-            background:
-              "linear-gradient(180deg, #15151c 0%, #0a0a0e 100%)",
+            background: "linear-gradient(180deg, #15151b 0%, #08080c 100%)",
             display: "flex",
             flexDirection: "column",
             justifyContent: "center",
             alignItems: "center",
-            gap: 24,
+            gap: 28,
           }}
         >
           <div
             style={{
               fontFamily: TYPE.mono.family,
-              fontSize: 14,
-              color: COLORS.muted,
-              letterSpacing: "0.2em",
+              fontSize: 12,
+              color: "rgba(255,255,255,0.45)",
+              letterSpacing: "0.32em",
               textTransform: "uppercase",
             }}
           >
-            pensive · hopeful · 92 bpm
+            pensive · hopeful · 92 BPM
           </div>
-          <Waveform bars={64} progress={t} height={120} />
+          <Waveform bars={64} progress={t} height={100} />
           <div
             style={{
               display: "flex",
               alignItems: "center",
-              gap: 12,
+              gap: 10,
               fontFamily: TYPE.mono.family,
-              fontSize: 12,
-              color: COLORS.fg,
-              opacity: 0.8,
+              fontSize: 11,
+              color: "rgba(255,255,255,0.55)",
+              letterSpacing: "0.16em",
+              textTransform: "uppercase",
             }}
           >
             <span
               style={{
-                width: 10,
-                height: 10,
+                width: 8,
+                height: 8,
                 borderRadius: "50%",
                 background: COLORS.accent,
-                boxShadow: `0 0 16px ${COLORS.accent}`,
+                boxShadow: `0 0 12px ${COLORS.accent}`,
               }}
             />
-            generating · gemini
+            Generating · gemini
           </div>
         </div>,
-        "Score gen",
+        "Score",
       );
     case 4: {
-      return previewBox(
+      return frameWrap(
         <div
           style={{
             position: "absolute",
             inset: 0,
             background:
-              "linear-gradient(135deg, #1c1010 0%, #0a0608 100%)",
+              "radial-gradient(ellipse at 50% 50%, #1a1115 0%, #07050a 100%)",
             display: "flex",
             alignItems: "center",
             justifyContent: "center",
-            gap: 32,
+            gap: 28,
           }}
         >
           <div
             style={{
-              width: 320,
-              height: 320,
+              width: "30%",
+              height: "76%",
               background:
-                "radial-gradient(ellipse at 30% 30%, #4ade80 0%, #166534 40%, #052e16 100%)",
-              filter: `blur(${t * 12}px)`,
-              opacity: 1 - t * 0.4,
+                "radial-gradient(ellipse at 35% 35%, #4ade80 0%, #14532d 60%, #032213 100%)",
+              filter: `blur(${t * 10}px)`,
+              opacity: 1 - t * 0.5,
               borderRadius: 6,
-              boxShadow: "0 0 40px rgba(74,222,128,0.25)",
             }}
           />
           <div
             style={{
               fontFamily: TYPE.mono.family,
-              fontSize: 36,
-              color: COLORS.accent,
-              textShadow: `0 0 20px ${COLORS.accent}`,
+              fontSize: 26,
+              color: "rgba(255,255,255,0.6)",
+              letterSpacing: "0.2em",
             }}
           >
-            →
+            ⟶
           </div>
           <div
             style={{
-              width: 320,
-              height: 320,
+              width: "30%",
+              height: "76%",
               background:
-                "radial-gradient(ellipse at 70% 70%, #818cf8 0%, #1e1b4b 50%, #030712 100%)",
-              filter: `blur(${(1 - t) * 12}px)`,
-              opacity: 0.5 + t * 0.5,
+                "radial-gradient(ellipse at 70% 70%, #a78bfa 0%, #312e81 50%, #0a0816 100%)",
+              filter: `blur(${(1 - t) * 10}px)`,
+              opacity: 0.55 + t * 0.45,
               borderRadius: 6,
-              boxShadow: "0 0 40px rgba(129,140,248,0.3)",
             }}
           />
         </div>,
-        "Transitions",
+        "Transition · neural",
       );
     }
     case 5: {
       const captions: CaptionBlock[] = [
-        { id: "cap1", startMs: 0, durationMs: 900, text: "welcome back to the channel" },
-        { id: "cap2", startMs: 900, durationMs: 800, text: "big launch this week" },
-        { id: "cap3", startMs: 1700, durationMs: 1000, text: "let's get into it", highlighted: t > 0.5 },
+        {
+          id: "cap1",
+          startMs: 0,
+          durationMs: 900,
+          text: "welcome back to the channel",
+        },
+        {
+          id: "cap2",
+          startMs: 900,
+          durationMs: 800,
+          text: "big launch this week",
+        },
+        {
+          id: "cap3",
+          startMs: 1700,
+          durationMs: 1000,
+          text: "let's get into it",
+          highlighted: t > 0.5,
+        },
       ];
-      return previewBox(
-        <div
-          style={{
-            position: "absolute",
-            inset: 0,
-            background:
-              "linear-gradient(135deg, #11171c 0%, #070a0d 100%)",
-          }}
-        >
-          <div
-            style={{
-              position: "absolute",
-              inset: 0,
-              opacity: 0.7,
-            }}
-          >
+      return frameWrap(
+        <>
+          <div style={{ position: "absolute", inset: 0, opacity: 0.55 }}>
             <SubjectPortrait frame={frame} type="talking" />
           </div>
           <div
             style={{
               position: "absolute",
-              left: 32,
-              right: 32,
-              bottom: 80,
+              left: 24,
+              right: 24,
+              bottom: 64,
             }}
           >
             <FrameOSCaptions captions={captions} viewportMs={2700} />
@@ -467,39 +649,38 @@ const PreviewForFrame: React.FC = () => {
           <div
             style={{
               position: "absolute",
-              top: 16,
-              left: 16,
-              padding: "6px 10px",
+              top: 14,
+              left: 14,
+              padding: "5px 10px",
               borderRadius: 4,
-              background: "rgba(139,92,246,0.18)",
+              background: "rgba(139,92,246,0.15)",
               border: `1px solid ${COLORS.accent}`,
               color: COLORS.accent,
               fontFamily: TYPE.mono.family,
-              fontSize: 12,
-              letterSpacing: "0.12em",
-              boxShadow: `0 0 18px ${COLORS.accentGlow}`,
+              fontSize: 10,
+              letterSpacing: "0.18em",
             }}
           >
-            FOUND: "launch"
+            FOUND · "launch"
           </div>
-        </div>,
-        "Captions + search",
+        </>,
+        "Captions · search",
       );
     }
     case 6: {
       const selectedIdx = t > 0.55 ? 3 : Math.floor(t * 10) % 6;
-      return previewBox(
+      return frameWrap(
         <div
           style={{
             position: "absolute",
             inset: 0,
             background:
-              "linear-gradient(135deg, #0e1218 0%, #06080b 100%)",
+              "radial-gradient(ellipse 70% 70% at 50% 50%, #11141a 0%, #06080b 100%)",
             display: "grid",
             gridTemplateColumns: "repeat(3, 1fr)",
             gridTemplateRows: "repeat(2, 1fr)",
             gap: 18,
-            padding: 40,
+            padding: 36,
             placeItems: "center",
           }}
         >
@@ -507,8 +688,9 @@ const PreviewForFrame: React.FC = () => {
             <div
               key={i}
               style={{
-                transform: `scale(${i === selectedIdx ? 1.04 : 0.92})`,
-                filter: i === selectedIdx ? "none" : "saturate(0.6)",
+                transform: `scale(${i === selectedIdx ? 1.06 : 0.9})`,
+                filter: i === selectedIdx ? "none" : "saturate(0.55) brightness(0.7)",
+                opacity: i === selectedIdx ? 1 : 0.7,
               }}
             >
               <ThumbnailTile
@@ -518,16 +700,16 @@ const PreviewForFrame: React.FC = () => {
             </div>
           ))}
         </div>,
-        "Picking thumbnail",
+        "Thumbnail",
       );
     }
     default:
-      return previewBox(
+      return frameWrap(
         <div
           style={{
             position: "absolute",
             inset: 0,
-            background: COLORS.bg,
+            background: "#000",
           }}
         />,
         "—",
@@ -535,148 +717,102 @@ const PreviewForFrame: React.FC = () => {
   }
 };
 
-const Shell3D: React.FC = () => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const t = spring({
-    frame,
-    fps,
-    config: { ...SPRING_ARRIVE, damping: 220 },
-  });
-  const arrive = interpolate(t, [0, 1], [0, 1]);
-  const yaw = interpolate(t, [0, 1], [10, 4]);
-  const tilt = interpolate(t, [0, 1], [6, 4]);
-  const z = interpolate(t, [0, 1], [-160, 0]);
-  const wobble = Math.sin(frame / 90) * 1.2;
-
+// ─── Timeline row ────────────────────────────────────────────────
+const TimelineRow: React.FC<{ frame: number }> = ({ frame }) => {
+  const beat = Math.floor(frame / BEAT_FRAMES);
+  const clipCount = beat === 0 ? Math.min(14, Math.floor(frame / 4) + 1) : 14;
   return (
     <div
       style={{
-        position: "absolute",
-        inset: 0,
-        transformStyle: "preserve-3d",
-        opacity: arrive,
+        height: "100%",
+        padding: "16px 20px",
+        background: "rgba(8,8,12,0.6)",
+        position: "relative",
+        display: "flex",
+        flexDirection: "column",
+        gap: 8,
       }}
     >
       <div
         style={{
-          position: "absolute",
-          inset: "5% 6% 9% 6%",
-          transformStyle: "preserve-3d",
-          transform: `translate3d(0, 0, ${z}px) rotateX(${tilt}deg) rotateY(${yaw + wobble}deg)`,
+          fontFamily: TYPE.mono.family,
+          fontSize: 10,
+          color: "rgba(255,255,255,0.32)",
+          letterSpacing: "0.2em",
+          textTransform: "uppercase",
         }}
       >
-        <div
-          style={{
-            width: "100%",
-            height: "100%",
-            borderRadius: 22,
-            background:
-              "linear-gradient(135deg, rgba(12,12,18,0.92) 0%, rgba(8,8,14,0.88) 100%)",
-            border: "1px solid rgba(255,255,255,0.10)",
-            boxShadow: `
-              0 60px 120px -30px rgba(0,0,0,0.85),
-              0 0 0 1px rgba(255,255,255,0.04),
-              0 0 120px ${COLORS.accentGlow}
-            `,
-            overflow: "hidden",
-            display: "grid",
-            gridTemplateColumns: "420px 1fr",
-            gridTemplateRows: "1fr 140px",
-            backdropFilter: "blur(20px)",
-          }}
-        >
-          <div
-            style={{
-              gridRow: "1 / 3",
-              gridColumn: 1,
-              borderRight: "1px solid rgba(255,255,255,0.06)",
-            }}
-          >
-            <ChatPanel />
-          </div>
-          <div style={{ gridRow: 1, gridColumn: 2, padding: 22 }}>
-            <PreviewForFrame />
-          </div>
-          <div
-            style={{
-              gridRow: 2,
-              gridColumn: 2,
-              borderTop: "1px solid rgba(255,255,255,0.06)",
-            }}
-          >
-            <TimelineForFrame />
-          </div>
-        </div>
+        Timeline · {String(Math.floor((frame / BEAT_FRAMES) * 8)).padStart(2, "0")}s
       </div>
+      <div style={{ display: "flex", gap: 4, height: 52 }}>
+        {Array.from({ length: clipCount }).map((_, i) => {
+          const hue = (i * 37 + 220) % 360;
+          const width = 30 + ((i * 13) % 40);
+          return (
+            <div
+              key={i}
+              style={{
+                width: `${width}px`,
+                height: "100%",
+                borderRadius: 3,
+                background: `linear-gradient(135deg, hsl(${hue} 40% 32%) 0%, hsl(${hue} 50% 18%) 100%)`,
+                border: "1px solid rgba(255,255,255,0.05)",
+                position: "relative",
+                overflow: "hidden",
+              }}
+            >
+              <div
+                style={{
+                  position: "absolute",
+                  inset: 0,
+                  background:
+                    "linear-gradient(180deg, transparent 50%, rgba(0,0,0,0.3) 100%)",
+                }}
+              />
+            </div>
+          );
+        })}
+      </div>
+      <div
+        style={{
+          position: "absolute",
+          left: `${((frame % BEAT_FRAMES) / BEAT_FRAMES) * 60 + 20}%`,
+          top: 6,
+          bottom: 6,
+          width: 1.5,
+          background: COLORS.accent,
+          boxShadow: `0 0 8px ${COLORS.accent}`,
+        }}
+      />
     </div>
   );
 };
 
-const TopGlowBar: React.FC = () => {
-  const frame = useCurrentFrame();
-  const slide = Math.sin(frame / 40) * 0.4 + 0.5;
-  return (
-    <div
-      style={{
-        position: "absolute",
-        top: "8%",
-        left: 0,
-        right: 0,
-        height: 2,
-        background: `linear-gradient(90deg, transparent ${slide * 60}%, ${COLORS.accent} ${slide * 60 + 18}%, transparent ${slide * 60 + 36}%)`,
-        opacity: 0.35,
-        filter: "blur(1px)",
-      }}
-    />
-  );
-};
-
-const ClipFromFrame: React.FC<{ i: number }> = ({ i }) => {
-  const frame = useCurrentFrame();
-  const sx = random(`fly${i}`);
-  const sy = random(`flyy${i}`);
-  const speed = 60 + sx * 100;
-  const x = ((frame * speed) / 100) % 120 - 10;
-  return (
-    <div
-      style={{
-        position: "absolute",
-        left: `${x}%`,
-        top: `${sy * 80 + 10}%`,
-        width: 90,
-        height: 50,
-        background: `linear-gradient(135deg, hsl(${(i * 47) % 360} 60% 40%), hsl(${((i * 47) + 30) % 360} 60% 22%))`,
-        border: "1px solid rgba(255,255,255,0.1)",
-        borderRadius: 4,
-        opacity: 0.18,
-        transform: `rotate(${(sx - 0.5) * 12}deg)`,
-        filter: "blur(1px)",
-      }}
-    />
-  );
-};
-
+// ─── Top-level scene ────────────────────────────────────────────
 export const MagicMontage: React.FC = () => {
+  const frame = useCurrentFrame();
   return (
-    <AbsoluteFill
-      style={{
-        background: COLORS.bg,
-        fontFamily: TYPE.display.family,
-        perspective: "1800px",
-      }}
-    >
-      <Nebula variant="magic" />
-      <SynthGrid intensity={0.9} speed={0.8} />
-      <Particles count={70} seed="mag" />
-      <div style={{ position: "absolute", inset: 0, opacity: 0.4 }}>
-        {Array.from({ length: 8 }).map((_, i) => (
-          <ClipFromFrame key={i} i={i} />
-        ))}
-      </div>
-      <Shell3D />
-      <TopGlowBar />
-      <ScanLines opacity={0.05} />
+    <AbsoluteFill style={{ background: "#000" }}>
+      <KeyLight x={0.18} y={-0.1} intensity={0.16} />
+      <KeyLight
+        x={0.85}
+        y={1.1}
+        intensity={0.1}
+        color="139,92,246"
+        size={1.2}
+      />
+      <SlowPush from={1.0} to={1.05} durationSeconds={14}>
+        <AbsoluteFill
+          style={{
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <FloorShadow y="86%" width="56%" intensity={0.9} blur={70} />
+          <HeroShell frame={frame} />
+        </AbsoluteFill>
+      </SlowPush>
+      <Vignette intensity={0.8} />
     </AbsoluteFill>
   );
 };
