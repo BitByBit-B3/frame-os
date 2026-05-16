@@ -13,6 +13,7 @@ dependencies = [
     "httpx>=0.28.1",
     "structlog>=24.4.0",
     "python-multipart>=0.0.20",
+    "qdrant-client>=1.13.0",
 ]
 
 [dependency-groups]

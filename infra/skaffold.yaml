@@ -30,5 +30,8 @@ manifests:
     - k8s/seaweedfs-pvc.yaml
     - k8s/seaweedfs-deployment.yaml
     - k8s/seaweedfs-service.yaml
+    - k8s/qdrant-pvc.yaml
+    - k8s/qdrant-deployment.yaml
+    - k8s/qdrant-service.yaml
     - k8s/backend-deployment.yaml
     - k8s/backend-service.yaml

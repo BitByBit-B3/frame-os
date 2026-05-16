@@ -6,8 +6,26 @@
 node_modules/
 .pnpm-store/
 
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache/
+.ruff_cache/
+.venv/
+*.egg-info/
+
+# Rust / Cargo (Tauri)
+apps/desktop/src-tauri/target/
+apps/desktop/src-tauri/gen/
+
+# Vite / TS build outputs
+apps/desktop/dist/
+
 # Remotion / build outputs
 /out/
+apps/*/out/
 *.log
 
 # OS

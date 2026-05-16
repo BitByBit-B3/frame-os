@@ -31,7 +31,8 @@ RUN uv pip install --system --no-cache-dir -e . --no-deps \
       "aiobotocore>=2.15.2" \
       "httpx>=0.28.1" \
       "structlog>=24.4.0" \
-      "python-multipart>=0.0.20"
+      "python-multipart>=0.0.20" \
+      "qdrant-client>=1.13.0"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

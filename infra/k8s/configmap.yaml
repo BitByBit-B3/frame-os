@@ -9,3 +9,7 @@ data:
   S3_ENDPOINT_URL: "http://seaweedfs:8333"
   S3_BUCKET: "frameos"
   S3_REGION: "us-east-1"
+  QDRANT_URL: "http://qdrant:6333"
+  QDRANT_COLLECTION: "frameos"
+  # Gemini is the only inference path. text-embedding-004 for embeddings,
+  # 2.5 Pro for multimodal, 2.5 Flash for structured output. See AGENTS.md.

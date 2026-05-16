@@ -19,3 +19,7 @@ nodes:
       - containerPort: 30888
         hostPort: 30888
         protocol: TCP
+      # Qdrant HTTP API
+      - containerPort: 30633
+        hostPort: 30633
+        protocol: TCP
