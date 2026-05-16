@@ -1,34 +1,41 @@
 import React from "react";
 import { AbsoluteFill, Sequence } from "remotion";
-import { PainScene } from "../scenes/01-PainScene";
-import { TriggerScene } from "../scenes/02-TriggerScene";
-import { MagicMontage } from "../scenes/03-MagicMontage";
-import { Outro } from "../scenes/04-Outro";
+import {
+  BeatDrop,
+  BeforeAfter,
+  CTAEnd,
+  DemoMontage,
+  HookSequence,
+  ProblemFlash,
+  WordmarkSmash,
+} from "../beats";
 import { AudioTrack } from "../audioTrack";
-import { Letterbox } from "../primitives";
 import type { HeroVideoProps } from "../schema";
 
-export const HeroVideo: React.FC<HeroVideoProps> = ({
-  tagline,
-  wordmark,
-  painCaption,
-  triggerCommand,
-}) => {
+export const HeroVideo: React.FC<HeroVideoProps> = ({ tagline, wordmark }) => {
   return (
-    <AbsoluteFill style={{ background: "#06070b" }}>
-      <Sequence from={0} durationInFrames={240} layout="none">
-        <PainScene caption={painCaption} />
+    <AbsoluteFill style={{ background: "#040407" }}>
+      <Sequence from={0} durationInFrames={72} layout="none">
+        <HookSequence />
       </Sequence>
-      <Sequence from={240} durationInFrames={120} layout="none">
-        <TriggerScene command={triggerCommand} />
+      <Sequence from={72} durationInFrames={72} layout="none">
+        <ProblemFlash />
       </Sequence>
-      <Sequence from={360} durationInFrames={420} layout="none">
-        <MagicMontage />
+      <Sequence from={144} durationInFrames={36} layout="none">
+        <BeatDrop />
       </Sequence>
-      <Sequence from={780} durationInFrames={120} layout="none">
-        <Outro wordmark={wordmark} tagline={tagline} />
+      <Sequence from={180} durationInFrames={540} layout="none">
+        <DemoMontage />
       </Sequence>
-      <Letterbox ratio={2.35} fadeInSeconds={0.4} />
+      <Sequence from={720} durationInFrames={90} layout="none">
+        <BeforeAfter />
+      </Sequence>
+      <Sequence from={810} durationInFrames={60} layout="none">
+        <WordmarkSmash wordmark={wordmark} tagline={tagline} />
+      </Sequence>
+      <Sequence from={870} durationInFrames={30} layout="none">
+        <CTAEnd />
+      </Sequence>
       <AudioTrack />
     </AbsoluteFill>
   );

@@ -35,7 +35,7 @@ export const RemotionRoot: React.FC = () => {
         height={1080}
         schema={HeroVideoSchema}
         defaultProps={{
-          tagline: "edit at the speed of thought.",
+          tagline: "the operating system for ai native video editing.",
           wordmark: "FrameOS",
           painCaption: "47 clips. 6 hours in.",
           triggerCommand: "/auto-edit",
@@ -85,7 +85,7 @@ export const RemotionRoot: React.FC = () => {
         schema={OutroSchema}
         defaultProps={{
           wordmark: "FrameOS",
-          tagline: "edit at the speed of thought.",
+          tagline: "the operating system for ai native video editing.",
         }}
       />
     </>
