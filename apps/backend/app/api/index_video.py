@@ -22,6 +22,7 @@ class IndexRequest(BaseModel):
     frame_interval_seconds: float = 5.0
     include_frames: bool = False
     project_id: str | None = None
+    provider: str = "local"
 
 
 class IndexedItem(BaseModel):
@@ -115,7 +116,9 @@ async def _index_video(
         log.info("frameos.index.frames_extracted", count=len(frame_pairs))
         for timestamp, frame_path in frame_pairs:
             try:
-                description = await embeddings.describe_frame(frame_path)
+                description = await embeddings.describe_frame(
+                    frame_path, provider_name=request.provider
+                )
             except Exception as exc:  # noqa: BLE001
                 log.warning("frameos.index.describe_failed", t=timestamp, error=str(exc))
                 continue
@@ -205,7 +208,9 @@ async def _index_image(
     sample: list[IndexedItem] = []
     description = ""
     try:
-        description = await embeddings.describe_frame(image_path)
+        description = await embeddings.describe_frame(
+            image_path, provider_name=request.provider
+        )
     except Exception as exc:  # noqa: BLE001
         log.warning(
             "frameos.index.image_describe_failed", asset_id=request.asset_id, error=str(exc)

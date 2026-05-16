@@ -68,10 +68,17 @@ async def upload_asset(
         raise HTTPException(400, "empty upload body")
 
     if is_heic(filename, content_type):
-        body = await convert_heic_to_jpeg(body)
-        stem = Path(filename).stem or "image"
-        filename = f"{stem}.jpg"
-        content_type = "image/jpeg"
+        try:
+            body = await convert_heic_to_jpeg(body)
+            stem = Path(filename).stem or "image"
+            filename = f"{stem}.jpg"
+            content_type = "image/jpeg"
+        except Exception as exc:  # noqa: BLE001
+            log.warning(
+                "frameos.assets.heic_convert_failed",
+                filename=filename,
+                error=str(exc),
+            )
 
     kind = detect_kind(filename, content_type)
     extension = Path(filename).suffix.lstrip(".") or "mp4"

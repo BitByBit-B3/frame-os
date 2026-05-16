@@ -39,23 +39,23 @@ export function ProviderToggle() {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center gap-2 rounded-sm bg-surface-variant px-2 py-1 font-mono text-xs text-on-surface-variant transition-colors hover:bg-surface-container-high"
+        className="inline-flex h-5 items-center gap-1.5 rounded-sm border border-hairline bg-panel-2 px-2 font-mono text-[10.5px] text-fg-muted transition-colors hover:bg-panel-3 hover:text-fg-default"
       >
         <span
           className={cn(
             "size-1.5 rounded-full",
-            current?.available ? "bg-accent-strong" : "bg-error",
+            current?.available ? "bg-success" : "bg-danger",
           )}
           aria-label={current?.available ? "available" : "unavailable"}
         />
         <Icon className="size-3" />
         <span>{label}</span>
-        <ChevronDown className="size-3 opacity-60" />
+        <ChevronDown className="size-2.5 opacity-60" />
       </button>
 
       {open && (
         <div
-          className="absolute right-0 top-8 z-10 w-64 rounded-md border border-outline-variant bg-surface-container-high p-1 shadow-lg"
+          className="absolute right-0 top-7 z-10 w-64 rounded-sm border border-border bg-panel p-1 shadow-lg"
           onMouseLeave={() => setOpen(false)}
         >
           {(["gemini", "local"] as const).map((p) => {
@@ -70,27 +70,27 @@ export function ProviderToggle() {
                   setOpen(false);
                 }}
                 className={cn(
-                  "flex w-full items-start gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors hover:bg-surface-variant",
-                  p === provider && "bg-primary-container/40",
+                  "flex w-full items-start gap-2 rounded-sm px-2 py-1.5 text-left text-[11px] transition-colors hover:bg-panel-2",
+                  p === provider && "bg-accent-soft",
                 )}
               >
-                <ActiveIcon className="mt-0.5 size-3 shrink-0 text-on-surface-variant" />
+                <ActiveIcon className="mt-0.5 size-3 shrink-0 text-fg-muted" />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between">
-                    <span className="font-semibold text-on-surface">
+                    <span className="font-semibold text-fg-strong">
                       {p === "gemini" ? "Gemini" : "Local Ollama"}
                     </span>
                     <span
                       className={cn(
                         "size-1.5 rounded-full",
-                        s?.available ? "bg-accent-strong" : "bg-error",
+                        s?.available ? "bg-success" : "bg-danger",
                       )}
                     />
                   </div>
-                  <div className="font-mono text-[10px] text-on-surface-variant/70">
+                  <div className="font-mono text-[9.5px] text-fg-subtle">
                     {s ? s.default_models.text : "-"}
                   </div>
-                  <div className="text-[10px] text-on-surface-variant/60">
+                  <div className="text-[9.5px] text-fg-subtle">
                     {p === "gemini"
                       ? "cloud, paid, native video"
                       : "host metal, free, per-frame vision"}

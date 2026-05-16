@@ -7,11 +7,17 @@ import {
   Scissors,
   Type,
   Users,
+  Sparkles,
+  Paperclip,
+  ChevronDown,
+  X,
 } from "lucide-react";
 import { apiClient, type ToolCallEvent } from "@/lib/api";
 import { useEditorStore } from "@/stores/editor-store";
 import type { Timeline } from "@/types/timeline";
 import type { CrewRoleName } from "@/types/crew";
+import { AIToolsPanel, type AITool } from "./AIToolsPanel";
+import { cn } from "@/lib/utils";
 
 interface ToolCallLog {
   id: string;
@@ -62,6 +68,7 @@ export function ChatPanel() {
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [agenticMode, setAgenticMode] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
 
   const timeline = useEditorStore((s) => s.timeline);
   const activeAssetId = useEditorStore((s) => s.activeAssetId);
@@ -91,7 +98,7 @@ export function ChatPanel() {
             return {
               ...base,
               ok: false,
-              message: `no clip "${clipId}" in timeline — run Auto-Edit first`,
+              message: `no clip "${clipId}" in timeline - run Auto-Edit first`,
             };
           }
           trimClip(clipId, inS, outS);
@@ -118,7 +125,7 @@ export function ChatPanel() {
             return {
               ...base,
               ok: false,
-              message: "no timeline — run Auto-Edit first",
+              message: "no timeline - run Auto-Edit first",
             };
           }
           const text = String(args.text ?? "");
@@ -156,7 +163,7 @@ export function ChatPanel() {
       /^\{\s*"function"\s*:/i.test(trimmed) ||
       /^\{\s*"tool_call"/i.test(trimmed);
     if (looksLikeToolCall) {
-      return "(model attempted a tool call but produced empty arguments — try a more specific prompt like 'trim c0 to 2-6s')";
+      return "(model attempted a tool call but produced empty arguments - try a more specific prompt like 'trim c0 to 2-6s')";
     }
     return text;
   }
@@ -203,7 +210,7 @@ export function ChatPanel() {
   }
 
   async function runCrew(
-    text: string,
+    _text: string,
     history: Array<{ role: string; content: string }>,
   ): Promise<void> {
     const assistantId = crypto.randomUUID();
@@ -440,130 +447,182 @@ export function ChatPanel() {
     ? 'try: "make a 15s viral short" or "highlight the best 10s"'
     : 'try: "trim clip c0 to 2-6s" or "delete clip c1"';
 
+  function pickTool(tool: AITool) {
+    setToolsOpen(false);
+    setInput(input ? `${input} ${tool.label.toLowerCase()}` : tool.label);
+  }
+
   return (
-    <div className="flex h-full flex-col">
-        <div className="flex h-12 shrink-0 items-center justify-between border-b border-outline-variant px-3">
-          <h2 className="text-xs font-medium uppercase tracking-wide text-on-surface-variant">
-            Chat
-          </h2>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setAgenticMode((v) => !v)}
-              aria-pressed={agenticMode}
-              title={
-                agenticMode
-                  ? "agentic mode on — planner + specialists"
-                  : "agentic mode off — single chat agent"
-              }
-              className={
-                agenticMode
-                  ? "inline-flex items-center gap-1.5 rounded-sm bg-accent-strong/20 px-2 py-1 text-[11px] font-semibold text-on-surface ring-1 ring-accent-strong/40"
-                  : "inline-flex items-center gap-1.5 rounded-sm bg-surface-container-high px-2 py-1 text-[11px] font-medium text-on-surface-variant hover:bg-surface-container-highest"
-              }
-            >
-              <Users className="size-3" />
-              Crew
-            </button>
-          </div>
-        </div>
-
-        <div className="min-h-0 flex-1 space-y-2 overflow-auto p-3 text-sm">
-          {messages.length === 0 ? (
-            <div className="space-y-2 text-on-surface-variant">
-              <p className="opacity-70">
-                tip: just type what you want and i'll build a timeline.
-              </p>
-              <ul className="list-disc pl-4 text-[11px] opacity-50">
-                <li>"make a 15s viral short"</li>
-                <li>"highlight the best 10 seconds"</li>
-                <li>"3 punchy clips with captions"</li>
-              </ul>
-            </div>
-          ) : (
-            messages.map((msg) => (
-              <div key={msg.id} className="space-y-1">
-                <div
-                  className={
-                    msg.role === "user"
-                      ? "rounded-md bg-primary-container/40 px-3 py-2 text-on-primary-container"
-                      : "rounded-md bg-surface-container-high px-3 py-2 text-on-surface"
-                  }
-                >
-                  {msg.text || (
-                    <span className="text-on-surface-variant/60">...</span>
-                  )}
-                  {msg.provider && msg.role === "assistant" && (
-                    <span className="ml-2 text-[10px] text-on-surface-variant/50">
-                      via {msg.provider}
-                    </span>
-                  )}
-                </div>
-                {msg.toolCalls?.map((tc) => (
-                  <div
-                    key={tc.id}
-                    className={
-                      tc.ok
-                        ? "rounded-sm border border-accent-strong/30 bg-accent-strong/10 px-2 py-1 font-mono text-[11px] text-on-surface"
-                        : "rounded-sm border border-error/30 bg-error-container/40 px-2 py-1 font-mono text-[11px] text-on-error-container"
-                    }
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <Wrench className="size-3" />
-                      {tc.name}
-                    </span>
-                    <span className="ml-2 opacity-70">{tc.message}</span>
-                  </div>
-                ))}
-                {msg.agentCards?.map((card) => (
-                  <div
-                    key={card.id}
-                    className="rounded-md border border-outline-variant bg-surface-container px-3 py-2"
-                  >
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">
-                      <AgentIcon role={card.role} />
-                      <span>{card.label}</span>
-                      {!card.done && (
-                        <Loader2 className="size-3 animate-spin opacity-60" />
-                      )}
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="nle-scroll min-h-0 flex-1 px-3 pb-1.5 pt-2.5">
+        {messages.length === 0 ? (
+          <EmptyChatHero />
+        ) : (
+          <div className="flex flex-col gap-2.5">
+            {messages.map((msg) => (
+              <div key={msg.id} className="flex flex-col gap-1">
+                {msg.role === "user" ? (
+                  <div className="flex justify-end">
+                    <div className="max-w-[85%] rounded-sm border border-hairline bg-panel-2 px-2.5 py-1.5 text-[11.5px] leading-snug">
+                      {msg.text}
                     </div>
-                    <div className="mt-1 text-[12px] text-on-surface-variant">
-                      goal: {card.goal}
-                    </div>
-                    {card.thinking && (
-                      <div className="mt-1 whitespace-pre-wrap text-[12px] text-on-surface opacity-80">
-                        {card.thinking}
-                      </div>
-                    )}
-                    {card.summary && card.summary !== card.thinking && (
-                      <div className="mt-1 text-[12px] text-on-surface">
-                        {card.summary}
-                      </div>
-                    )}
-                    {card.toolCalls.map((tc) => (
-                      <div
-                        key={tc.id}
-                        className={
-                          tc.ok
-                            ? "mt-1 rounded-sm border border-accent-strong/30 bg-accent-strong/10 px-2 py-1 font-mono text-[11px] text-on-surface"
-                            : "mt-1 rounded-sm border border-error/30 bg-error-container/40 px-2 py-1 font-mono text-[11px] text-on-error-container"
-                        }
-                      >
-                        <span className="inline-flex items-center gap-1">
-                          <Wrench className="size-3" />
-                          {tc.name}
-                        </span>
-                        <span className="ml-2 opacity-70">{tc.message}</span>
-                      </div>
-                    ))}
                   </div>
-                ))}
+                ) : (
+                  <div className="flex gap-2">
+                    <div className="flex size-[18px] shrink-0 items-center justify-center rounded-sm bg-accent-soft text-accent">
+                      <Sparkles className="size-2.5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="whitespace-pre-wrap text-[11.5px] leading-snug text-fg-default">
+                        {msg.text || (
+                          <span className="text-fg-subtle">...</span>
+                        )}
+                        {msg.provider && (
+                          <span className="ml-2 text-[9px] text-fg-faint">
+                            via {msg.provider}
+                          </span>
+                        )}
+                      </div>
+                      {msg.toolCalls?.map((tc) => (
+                        <div
+                          key={tc.id}
+                          className={cn(
+                            "mt-1 rounded-sm border px-2 py-1 font-mono text-[10.5px]",
+                            tc.ok
+                              ? "border-success/40 bg-[rgba(78,192,122,0.10)] text-fg-default"
+                              : "border-danger/40 bg-[rgba(225,96,96,0.10)] text-danger",
+                          )}
+                        >
+                          <span className="inline-flex items-center gap-1">
+                            <Wrench className="size-2.5" />
+                            {tc.name}
+                          </span>
+                          <span className="ml-2 text-fg-muted">{tc.message}</span>
+                        </div>
+                      ))}
+                      {msg.agentCards?.map((card) => (
+                        <div
+                          key={card.id}
+                          className="mt-1 rounded-sm border border-hairline bg-panel-2 px-2 py-1.5"
+                        >
+                          <div className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-fg-muted">
+                            <AgentIcon role={card.role} />
+                            <span>{card.label}</span>
+                            {!card.done && (
+                              <Loader2 className="size-3 animate-spin opacity-60" />
+                            )}
+                          </div>
+                          <div className="mt-1 text-[11px] text-fg-muted">
+                            goal: {card.goal}
+                          </div>
+                          {card.thinking && (
+                            <div className="mt-1 whitespace-pre-wrap text-[11px] text-fg-default opacity-80">
+                              {card.thinking}
+                            </div>
+                          )}
+                          {card.summary && card.summary !== card.thinking && (
+                            <div className="mt-1 text-[11px] text-fg-default">
+                              {card.summary}
+                            </div>
+                          )}
+                          {card.toolCalls.map((tc) => (
+                            <div
+                              key={tc.id}
+                              className={cn(
+                                "mt-1 rounded-sm border px-2 py-1 font-mono text-[10.5px]",
+                                tc.ok
+                                  ? "border-success/40 bg-[rgba(78,192,122,0.10)] text-fg-default"
+                                  : "border-danger/40 bg-[rgba(225,96,96,0.10)] text-danger",
+                              )}
+                            >
+                              <span className="inline-flex items-center gap-1">
+                                <Wrench className="size-2.5" />
+                                {tc.name}
+                              </span>
+                              <span className="ml-2 text-fg-muted">
+                                {tc.message}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
               </div>
-            ))
-          )}
+            ))}
+          </div>
+        )}
+      </div>
+
+      <div className="relative border-t border-hairline px-2.5 pb-2 pt-1.5">
+        {toolsOpen && (
+          <div
+            className="absolute bottom-full left-2.5 right-2.5 z-10 max-h-[360px] overflow-y-auto rounded-md border border-border bg-panel p-2.5"
+            style={{ boxShadow: "0 -8px 24px rgba(0,0,0,0.4)" }}
+          >
+            <div className="mb-2 flex items-center gap-1.5 border-b border-hairline pb-1.5">
+              <Sparkles className="size-3 text-accent" />
+              <span className="text-[11px] font-semibold">AI Tools</span>
+              <span className="text-[10px] text-fg-subtle">20 actions</span>
+              <div className="flex-1" />
+              <button
+                type="button"
+                onClick={() => setToolsOpen(false)}
+                className="grid size-[22px] place-items-center rounded-sm text-fg-muted hover:bg-panel-3 hover:text-fg-strong"
+              >
+                <X className="size-3" />
+              </button>
+            </div>
+            <AIToolsPanel onPick={pickTool} />
+          </div>
+        )}
+
+        <div className="flex items-center gap-1 pb-1">
+          <button
+            type="button"
+            onClick={() => setToolsOpen((v) => !v)}
+            className={cn(
+              "inline-flex h-5 items-center gap-1 rounded-sm border px-1.5 text-[10.5px] transition-colors",
+              toolsOpen
+                ? "border-accent bg-accent-soft text-accent"
+                : "border-hairline bg-panel-2 text-fg-default hover:bg-panel-3",
+            )}
+          >
+            <Sparkles className="size-2.5" />
+            AI Tools
+            <ChevronDown className="size-2.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setAgenticMode((v) => !v)}
+            aria-pressed={agenticMode}
+            title={
+              agenticMode
+                ? "Crew mode on - planner + specialists"
+                : "Crew mode off - single chat agent"
+            }
+            className={cn(
+              "inline-flex h-5 items-center gap-1 rounded-sm border px-1.5 text-[10.5px] transition-colors",
+              agenticMode
+                ? "border-accent bg-accent-soft text-accent"
+                : "border-hairline bg-panel-2 text-fg-default hover:bg-panel-3",
+            )}
+          >
+            <Users className="size-2.5" />
+            Crew
+          </button>
+          <div className="flex-1" />
+          <button
+            type="button"
+            title="Attach"
+            className="grid size-5 place-items-center rounded-sm text-fg-muted hover:bg-panel-3 hover:text-fg-strong"
+          >
+            <Paperclip className="size-2.5" />
+          </button>
         </div>
 
-        <div className="flex gap-2 border-t border-outline-variant p-3">
+        <div className="flex items-center gap-1.5 rounded-sm border border-hairline bg-input px-2 focus-within:border-accent">
           <input
             type="text"
             value={input}
@@ -573,22 +632,61 @@ export function ChatPanel() {
             }}
             placeholder={placeholder}
             disabled={streaming}
-            className="min-w-0 flex-1 rounded-md border border-outline-variant bg-surface px-3 py-2 text-sm placeholder:text-on-surface-variant/50 focus:border-primary focus:outline-none disabled:opacity-50"
+            className="h-6 min-w-0 flex-1 bg-transparent text-[11.5px] text-fg-default outline-none placeholder:text-fg-subtle disabled:opacity-50"
           />
           <button
             type="button"
             onClick={send}
             disabled={!input.trim() || streaming}
-            className="rounded-md bg-primary px-3 text-on-primary transition-colors duration-short4 ease-emphasized hover:bg-primary/90 disabled:opacity-40"
+            className="grid size-5 place-items-center rounded-sm bg-accent text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
             aria-label="send"
           >
             {streaming ? (
-              <Loader2 className="size-4 animate-spin" />
+              <Loader2 className="size-3 animate-spin" />
             ) : (
-              <Send className="size-4" />
+              <Send className="size-3" />
             )}
           </button>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function EmptyChatHero() {
+  return (
+    <div className="flex flex-col gap-3 pt-2.5">
+      <div className="flex size-[30px] items-center justify-center rounded-sm bg-accent-soft text-accent">
+        <Sparkles className="size-[15px]" />
+      </div>
+      <div>
+        <div className="text-[14px] font-semibold tracking-tight text-fg-strong">
+          How should we edit this?
+        </div>
+        <div className="mt-px text-[11px] leading-snug text-fg-muted">
+          Drop a clip, then tell me what you want. The timeline updates as I work.
+        </div>
+      </div>
+      <div className="mt-0.5 text-[9px] font-semibold uppercase tracking-wider text-fg-subtle">
+        Try one
+      </div>
+      <div className="flex flex-col gap-[3px]">
+        {[
+          "Auto-edit a 60-sec viral hook",
+          "Find the funniest moment",
+          "Add captions in viral style",
+          "Generate b-roll for the intro",
+        ].map((prompt) => (
+          <button
+            key={prompt}
+            type="button"
+            className="flex items-center gap-2 rounded-sm border border-hairline bg-panel-2 px-[9px] py-1.5 text-left text-[11px] text-fg-default transition-colors hover:bg-panel-3"
+          >
+            <Sparkles className="size-[11px] text-accent" />
+            {prompt}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

@@ -181,9 +181,9 @@ export function Preview() {
   if (!timeline || timeline.tracks.length === 0) {
     if (activeAsset?.signedUrl) {
       return (
-        <div className="relative flex h-full items-center justify-center p-6">
+        <div className="relative flex h-full items-center justify-center bg-[#0a0a0c] p-3">
           <div
-            className="overflow-hidden rounded-md border border-outline-variant bg-black"
+            className="overflow-hidden border border-hairline bg-black"
             style={{
               width: "100%",
               maxWidth: 768,
@@ -230,14 +230,14 @@ export function Preview() {
           </div>
           {autoBuilding && (
             <div className="absolute inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-              <div className="flex items-center gap-3 rounded-md bg-surface-container-high px-5 py-3 text-sm text-on-surface shadow-xl">
-                <Loader2 className="size-4 animate-spin text-primary" />
-                building timeline... (large files take 30-60s)
+              <div className="flex items-center gap-2.5 rounded-sm border border-hairline bg-panel-2 px-4 py-2.5 text-[11.5px] text-fg-default shadow-xl">
+                <Loader2 className="size-3.5 animate-spin text-accent" />
+                Building timeline... (large files take 30-60s)
               </div>
             </div>
           )}
           {buildError && !autoBuilding && (
-            <div className="absolute bottom-6 left-1/2 -translate-x-1/2 rounded-md bg-error-container px-4 py-2 text-xs text-on-error-container">
+            <div className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-sm border border-danger/40 bg-[rgba(225,96,96,0.10)] px-3 py-1.5 text-[10.5px] text-danger">
               auto-edit failed: {buildError}
             </div>
           )}
@@ -245,11 +245,11 @@ export function Preview() {
       );
     }
     return (
-      <div className="flex h-full items-center justify-center p-6">
-        <div className="flex aspect-video w-full max-w-3xl items-center justify-center rounded-md border border-outline-variant bg-surface-container-high">
-          <div className="flex flex-col items-center gap-2 text-on-surface-variant">
-            <Film className="size-8 opacity-60" />
-            <span className="text-sm">drop a video and click it in the asset list</span>
+      <div className="flex h-full items-center justify-center bg-[#0a0a0c] p-3">
+        <div className="flex aspect-video w-full max-w-3xl items-center justify-center border border-hairline bg-panel-2">
+          <div className="flex flex-col items-center gap-1.5 text-fg-muted">
+            <Film className="size-7 opacity-60" />
+            <span className="text-[11.5px]">Drop a video and click it in the asset list</span>
           </div>
         </div>
       </div>
@@ -262,9 +262,9 @@ export function Preview() {
   const durationFrames = Math.max(1, Math.round(timeline.duration * FPS));
 
   return (
-    <div className="flex h-full items-center justify-center p-6">
+    <div className="flex h-full items-center justify-center bg-[#0a0a0c] p-3">
       <div
-        className="overflow-hidden rounded-md border border-outline-variant bg-surface-container-high"
+        className="overflow-hidden border border-hairline bg-black"
         style={{
           width: "100%",
           maxWidth: 768,

@@ -2,11 +2,14 @@ import uuid
 
 import httpx
 import structlog
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
+from app.core import gemini_gen
 from app.core.generation import generate_video_bytes
+from app.core.llm import LLMProvider, provider_from_header
 from app.core.registry import AssetRecord, register_asset
+from app.core.settings import is_real_gemini_key
 from app.core.storage import storage
 
 log = structlog.get_logger()
@@ -45,25 +48,43 @@ async def _fetch_seed_image(url: str) -> bytes | None:
 
 
 @router.post("", response_model=VideoGenResponse)
-async def generate_video(request: VideoGenRequest) -> VideoGenResponse:
+async def generate_video(
+    request: VideoGenRequest,
+    provider: LLMProvider = Depends(provider_from_header),
+) -> VideoGenResponse:
     log.info(
         "frameos.generate.video.start",
         prompt=request.prompt[:80],
         duration=request.duration_seconds,
         num_frames=request.num_frames,
+        provider=provider.name,
     )
 
-    seed_image_bytes: bytes | None = None
-    if request.seed_image_url:
-        seed_image_bytes = await _fetch_seed_image(request.seed_image_url)
+    body: bytes
+    used_gemini = False
+    if provider.name == "gemini" and is_real_gemini_key():
+        try:
+            body = await gemini_gen.veo_generate(request.prompt, request.duration_seconds)
+            used_gemini = True
+        except Exception as exc:  # noqa: BLE001
+            log.warning(
+                "frameos.generate.video.gemini_failed_falling_back",
+                error=str(exc),
+                prompt=request.prompt[:80],
+            )
 
-    body = await generate_video_bytes(
-        request.prompt,
-        seed_image_bytes=seed_image_bytes,
-        duration_seconds=request.duration_seconds,
-        num_frames=request.num_frames,
-        fps=request.fps,
-    )
+    if not used_gemini:
+        seed_image_bytes: bytes | None = None
+        if request.seed_image_url:
+            seed_image_bytes = await _fetch_seed_image(request.seed_image_url)
+
+        body = await generate_video_bytes(
+            request.prompt,
+            seed_image_bytes=seed_image_bytes,
+            duration_seconds=request.duration_seconds,
+            num_frames=request.num_frames,
+            fps=request.fps,
+        )
 
     asset_id = f"{request.asset_id_prefix}-{uuid.uuid4()}"
     filename = f"{asset_id}.mp4"

@@ -142,7 +142,7 @@ export function Splash() {
               icon={<FolderOpen className="size-3.5" />}
               iconBg="bg-panel-3"
               iconColor="text-fg-default"
-              title="Open existing"
+              title="Open existing..."
               hint=".frameos / .fcpxml / .xml"
               kbd="⌘O"
               onClick={openExistingProjectPlaceholder}

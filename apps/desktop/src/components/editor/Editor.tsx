@@ -1,42 +1,49 @@
 import { useEffect, useState } from "react";
 import {
-  CircleCheck,
   CircleAlert,
-  Loader2,
-  Download,
-  Film,
-  Clock,
-  Subtitles,
   X,
+  Film,
+  Settings,
+  MoreHorizontal,
+  Play,
+  Image as ImageIcon,
+  Layers,
+  MessageSquare,
+  History,
+  Sparkles,
+  Zap,
 } from "lucide-react";
-import { AssetsPanel } from "./AssetsPanel";
+import { AssetBrowser } from "./AssetBrowser";
 import { ChatPanel } from "./ChatPanel";
+import { Inspector } from "./Inspector";
 import { Preview } from "./Preview";
-import { ProviderToggle } from "./ProviderToggle";
+import { ProgramMonitor } from "./ProgramMonitor";
+import { SourceMonitor } from "./SourceMonitor";
+import { Transport } from "./Transport";
 import { Timeline } from "./Timeline";
+import { TopBar } from "@/components/TopBar";
+import { StatusBar } from "./StatusBar";
+import { AudioMode } from "@/components/workspaces/AudioMode";
+import { CaptionsMode } from "@/components/workspaces/CaptionsMode";
+import { ColorMode } from "@/components/workspaces/ColorMode";
+import { DeliverMode } from "@/components/workspaces/DeliverMode";
 import { apiClient, type ExportResponse, type HealthStatus } from "@/lib/api";
 import { useEditorStore } from "@/stores/editor-store";
-
-interface LastExport {
-  url: string;
-  durationSeconds: number;
-  clipCount: number;
-  captionCount: number;
-  sizeBytes: number | null;
-  finishedAt: number;
-  filename: string;
-}
+import { cn } from "@/lib/utils";
 
 export function Editor() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
-  const [exportInfo, setExportInfo] = useState<LastExport | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
+  const [rightTab, setRightTab] = useState<"chat" | "inspector" | "effects">("chat");
   const activeAssetId = useEditorStore((s) => s.activeAssetId);
   const timeline = useEditorStore((s) => s.timeline);
+  const workspace = useEditorStore((s) => s.workspace);
   const isExporting = useEditorStore((s) => s.isExporting);
   const setExporting = useEditorStore((s) => s.setExporting);
   const setLastExportUrl = useEditorStore((s) => s.setLastExportUrl);
+  const pinnedRefs = useEditorStore((s) => s.pinnedRefs);
+  const project = useEditorStore((s) => s.project);
 
   useEffect(() => {
     apiClient
@@ -57,24 +64,7 @@ export function Editor() {
         timeline,
       );
       setLastExportUrl(result.signed_url);
-      let sizeBytes: number | null = null;
-      try {
-        const head = await fetch(result.signed_url, { method: "HEAD" });
-        const len = head.headers.get("content-length");
-        if (len) sizeBytes = parseInt(len, 10);
-      } catch {
-        /* ignore HEAD failure */
-      }
       const filename = `frameos-${Date.now()}.mp4`;
-      setExportInfo({
-        url: result.signed_url,
-        durationSeconds: result.duration_seconds,
-        clipCount: result.clip_count,
-        captionCount: result.caption_count ?? 0,
-        sizeBytes,
-        finishedAt: Date.now(),
-        filename,
-      });
       const a = document.createElement("a");
       a.href = result.signed_url;
       a.download = filename;
@@ -89,153 +79,304 @@ export function Editor() {
   }
 
   const canExport = Boolean(activeAssetId && timeline && !isExporting);
+  const resolutionLabel = project?.targetAspect === "9:16"
+    ? "1080x1920 . 30fps"
+    : project?.targetAspect === "1:1"
+      ? "1080x1080 . 30fps"
+      : "1920x1080 . 30fps";
 
   return (
-    <div className="flex h-screen w-screen flex-col bg-surface text-on-surface">
-      <header className="flex h-12 shrink-0 items-center gap-4 border-b border-outline-variant bg-surface-container px-4">
-        <span className="font-mono text-sm font-semibold tracking-tight text-primary">
-          FrameOS
-        </span>
-        <span className="text-xs text-on-surface-variant">untitled project</span>
-        <div className="flex-1" />
-        <button
-          type="button"
-          onClick={onExport}
-          disabled={!canExport}
-          className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-semibold text-on-primary shadow-sm transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          {isExporting ? (
-            <Loader2 className="size-3 animate-spin" />
-          ) : (
-            <Download className="size-3" />
-          )}
-          {isExporting ? "rendering mp4..." : "Export MP4"}
-        </button>
-        <ProviderToggle />
-        <HealthBadge health={health} error={healthError} />
-      </header>
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-canvas font-sans text-[11.5px] leading-[1.35] text-fg-default">
+      <TopBar
+        onExport={onExport}
+        exportDisabled={!canExport}
+        isExporting={isExporting}
+        resolutionLabel={resolutionLabel}
+        dirty={false}
+      />
 
-      {exportInfo && (
-        <ExportBanner info={exportInfo} onDismiss={() => setExportInfo(null)} />
+      {healthError && (
+        <div className="flex h-7 shrink-0 items-center gap-2 border-b border-hairline bg-[rgba(225,96,96,0.12)] px-3 text-[11px] text-danger">
+          <CircleAlert className="size-3" />
+          <span>backend offline: {healthError}</span>
+        </div>
       )}
+
       {exportError && !isExporting && (
-        <div className="flex h-9 shrink-0 items-center gap-2 bg-error-container/60 px-4 text-[11px] text-on-error-container">
+        <div className="flex h-7 shrink-0 items-center gap-2 border-b border-hairline bg-[rgba(225,96,96,0.12)] px-3 text-[11px] text-danger">
           <CircleAlert className="size-3" />
           <span>export failed: {exportError}</span>
           <button
             type="button"
             onClick={() => setExportError(null)}
             className="ml-auto opacity-70 hover:opacity-100"
+            aria-label="dismiss"
           >
             <X className="size-3" />
           </button>
         </div>
       )}
 
-      <main className="flex min-h-0 flex-1">
-        <aside className="w-[280px] shrink-0 border-r border-outline-variant bg-surface-container">
-          <AssetsPanel />
-        </aside>
-        <section className="flex min-w-0 flex-1 flex-col">
-          <div className="flex-1 bg-surface">
-            <Preview />
+      {workspace === "deliver" ? (
+        <div className="min-h-0 flex-1 bg-panel">
+          <DeliverMode />
+        </div>
+      ) : workspace === "captions" || workspace === "color" || workspace === "audio" ? (
+        <div
+          className="grid min-h-0 flex-1"
+          style={{ gridTemplateRows: "minmax(0, 1fr) 340px" }}
+        >
+          <div className="min-h-0">
+            {workspace === "captions" && <CaptionsMode />}
+            {workspace === "color" && <ColorMode />}
+            {workspace === "audio" && <AudioMode />}
           </div>
-          <div className="h-[280px] shrink-0 border-t border-outline-variant bg-surface-container">
+          <div className="min-h-0 border-t border-hairline bg-timeline">
             <Timeline />
           </div>
-        </section>
-        <aside className="w-[380px] shrink-0 border-l border-outline-variant bg-surface-container">
-          <ChatPanel />
-        </aside>
-      </main>
+        </div>
+      ) : (
+        <div
+          className="grid min-h-0 flex-1"
+          style={{
+            gridTemplateColumns: "240px minmax(0, 1fr) 360px",
+            gridTemplateRows: "minmax(0, 1fr) 340px",
+          }}
+        >
+          <aside
+            className="min-h-0 border-r border-hairline bg-panel"
+            style={{ gridColumn: 1, gridRow: 1 }}
+          >
+            <AssetBrowser />
+          </aside>
+
+          <section
+            className="flex min-h-0 flex-col bg-canvas"
+            style={{ gridColumn: 2, gridRow: 1 }}
+          >
+            <EditStage />
+          </section>
+
+          <aside
+            className="flex min-h-0 flex-col border-l border-hairline bg-panel"
+            style={{ gridColumn: 3, gridRow: 1 }}
+          >
+            <RightRail
+              tab={rightTab}
+              setTab={setRightTab}
+              pinnedCount={pinnedRefs.length}
+            />
+          </aside>
+
+          <div
+            className="min-h-0 border-t border-hairline bg-timeline"
+            style={{ gridColumn: "1 / 4", gridRow: 2 }}
+          >
+            <Timeline />
+          </div>
+        </div>
+      )}
+
+      <StatusBar
+        pinnedCount={pinnedRefs.length}
+        geminiLatencyMs={health ? 940 : null}
+        savedLabel={health ? `${health.env} ${health.version}` : "saving"}
+      />
     </div>
   );
 }
 
-function formatBytes(bytes: number | null): string {
-  if (bytes == null) return "—";
-  if (bytes < 1024) return `${bytes}B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
-}
+function EditStage() {
+  const activeAssetId = useEditorStore((s) => s.activeAssetId);
+  const timeline = useEditorStore((s) => s.timeline);
+  const project = useEditorStore((s) => s.project);
+  const hasTimeline = Boolean(timeline && timeline.tracks.length > 0);
+  const useRichMonitors = Boolean(activeAssetId && hasTimeline);
+  const programLabel = project?.name ?? "program";
 
-function ExportBanner({
-  info,
-  onDismiss,
-}: {
-  info: LastExport;
-  onDismiss: () => void;
-}) {
   return (
-    <div className="flex h-11 shrink-0 items-center gap-4 border-b border-accent-strong/30 bg-accent-strong/10 px-4 text-[11px] text-on-surface">
-      <CircleCheck className="size-3.5 shrink-0 text-accent-strong" />
-      <span className="font-semibold">exported</span>
-      <span className="inline-flex items-center gap-1 text-on-surface-variant">
-        <Clock className="size-3" />
-        {info.durationSeconds.toFixed(1)}s
-      </span>
-      <span className="inline-flex items-center gap-1 text-on-surface-variant">
-        <Film className="size-3" />
-        {info.clipCount} clip{info.clipCount === 1 ? "" : "s"}
-      </span>
-      <span className="inline-flex items-center gap-1 text-on-surface-variant">
-        <Subtitles className="size-3" />
-        {info.captionCount} caption{info.captionCount === 1 ? "" : "s"}
-      </span>
-      <span className="text-on-surface-variant">{formatBytes(info.sizeBytes)}</span>
-      <span className="font-mono text-[10px] text-on-surface-variant/60">
-        {info.filename}
-      </span>
-      <div className="flex-1" />
-      <a
-        href={info.url}
-        download={info.filename}
-        target="_blank"
-        rel="noreferrer"
-        className="inline-flex items-center gap-1 rounded-sm bg-primary px-2 py-1 font-semibold text-on-primary hover:bg-primary/90"
-      >
-        <Download className="size-3" />
-        download
-      </a>
-      <button
-        type="button"
-        onClick={onDismiss}
-        className="opacity-60 hover:opacity-100"
-        aria-label="dismiss"
-      >
-        <X className="size-3.5" />
-      </button>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <div className="flex h-[26px] shrink-0 items-center gap-0 border-b border-hairline bg-panel px-1">
+        <PanelTab>
+          <Film className="size-3" />
+          Source
+          <span className="ml-1 text-fg-subtle">intro-take-3</span>
+        </PanelTab>
+        <PanelTab active>
+          <Play className="size-3" fill="currentColor" />
+          Program
+          <span className="ml-1 text-fg-subtle">{programLabel}</span>
+        </PanelTab>
+        <PanelTab>
+          <Layers className="size-3" />
+          Effect Controls
+        </PanelTab>
+        <PanelTab>
+          <ImageIcon className="size-3" />
+          Scopes
+        </PanelTab>
+        <div className="flex-1" />
+        <TBtn title="Settings">
+          <Settings className="size-3" />
+        </TBtn>
+        <TBtn title="More">
+          <MoreHorizontal className="size-3" />
+        </TBtn>
+      </div>
+
+      {useRichMonitors ? (
+        <div
+          className="grid min-h-0 flex-1 gap-px"
+          style={{ gridTemplateColumns: "1fr 1fr", background: "var(--hairline)" }}
+        >
+          <SourceMonitor />
+          <ProgramMonitor />
+        </div>
+      ) : (
+        <div className="min-h-0 flex-1">
+          <Preview />
+        </div>
+      )}
+
+      <Transport />
     </div>
   );
 }
 
-function HealthBadge({
-  health,
-  error,
-}: {
-  health: HealthStatus | null;
-  error: string | null;
-}) {
-  if (error) {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-sm bg-error-container px-2 py-1 font-mono text-xs text-on-error-container">
-        <CircleAlert className="size-3" />
-        backend offline
-      </span>
-    );
-  }
-  if (!health) {
-    return (
-      <span className="inline-flex items-center gap-1 rounded-sm bg-surface-variant px-2 py-1 font-mono text-xs text-on-surface-variant">
-        <Loader2 className="size-3 animate-spin" />
-        checking backend
-      </span>
-    );
-  }
+interface RightRailProps {
+  tab: "chat" | "inspector" | "effects";
+  setTab: (next: "chat" | "inspector" | "effects") => void;
+  pinnedCount: number;
+}
+
+function RightRail({ tab, setTab, pinnedCount }: RightRailProps) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-sm bg-primary-container px-2 py-1 font-mono text-xs text-on-primary-container">
-      <CircleCheck className="size-3" />
-      backend {health.env} {health.version}
-    </span>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex h-[26px] shrink-0 items-center gap-0 border-b border-hairline bg-panel px-1">
+        <PanelTab active={tab === "chat"} onClick={() => setTab("chat")}>
+          <MessageSquare className="size-3" />
+          Chat
+          {pinnedCount > 0 && (
+            <span className="ml-1 inline-flex h-3 items-center rounded-xs bg-accent-soft px-1 font-mono text-[8px] uppercase text-accent">
+              {pinnedCount}
+            </span>
+          )}
+        </PanelTab>
+        <PanelTab active={tab === "inspector"} onClick={() => setTab("inspector")}>
+          <Settings className="size-3" />
+          Inspector
+        </PanelTab>
+        <PanelTab active={tab === "effects"} onClick={() => setTab("effects")}>
+          <Layers className="size-3" />
+          Effects
+        </PanelTab>
+        <div className="flex-1" />
+        <TBtn title="History">
+          <History className="size-3" />
+        </TBtn>
+      </div>
+      <div className="min-h-0 flex-1">
+        {tab === "chat" && <ChatPanel />}
+        {tab === "inspector" && <Inspector />}
+        {tab === "effects" && <EffectsList />}
+      </div>
+    </div>
+  );
+}
+
+interface PanelTabProps {
+  active?: boolean;
+  onClick?: () => void;
+  children: React.ReactNode;
+}
+
+function PanelTab({ active, onClick, children }: PanelTabProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        "inline-flex h-[26px] items-center gap-1 border-b-2 px-2.5 text-[10.5px] -mb-px transition-colors",
+        active
+          ? "border-accent text-fg-strong"
+          : "border-transparent text-fg-muted hover:text-fg-default",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+interface TBtnProps {
+  title?: string;
+  active?: boolean;
+  onClick?: () => void;
+  children: React.ReactNode;
+}
+
+function TBtn({ title, active, onClick, children }: TBtnProps) {
+  return (
+    <button
+      type="button"
+      title={title}
+      onClick={onClick}
+      className={cn(
+        "grid h-[22px] w-[22px] place-items-center rounded-sm transition-colors",
+        active
+          ? "bg-accent-soft text-accent"
+          : "text-fg-muted hover:bg-panel-3 hover:text-fg-strong",
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+interface EffectGroup {
+  name: string;
+  items: ReadonlyArray<string>;
+}
+
+const EFFECT_GROUPS: ReadonlyArray<EffectGroup> = [
+  { name: "Video Effects", items: ["Lumetri Color", "Gaussian Blur", "Crop", "Levels", "Curves", "Warp Stabilizer"] },
+  { name: "Transitions", items: ["Cross Dissolve", "Dip to Black", "Push", "Wipe", "Iris"] },
+  { name: "Audio Effects", items: ["Parametric EQ", "DeEsser", "Compressor", "Reverb", "Studio Reverb"] },
+  { name: "AI . Generative", items: ["Auto reframe", "Speech enhance", "Object removal", "Scene fill"] },
+];
+
+function EffectsList() {
+  return (
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="border-b border-hairline px-2.5 py-2">
+        <div className="flex h-6 items-center gap-1.5 rounded-sm border border-hairline bg-input px-2 text-[11px] text-fg-subtle">
+          Search effects
+        </div>
+      </div>
+      <div className="nle-scroll min-h-0 flex-1 py-1.5">
+        {EFFECT_GROUPS.map((g) => (
+          <div key={g.name}>
+            <div className="px-2.5 pb-1 pt-2.5 text-[9.5px] font-semibold uppercase tracking-wider text-fg-subtle">
+              {g.name}
+            </div>
+            {g.items.map((it) => {
+              const isAi = g.name.includes("AI");
+              return (
+                <div
+                  key={it}
+                  className="flex cursor-pointer items-center gap-2 px-3 py-1 text-[11px] text-fg-default transition-colors hover:bg-panel-2"
+                >
+                  {isAi ? (
+                    <Sparkles className="size-3 text-gen" />
+                  ) : (
+                    <Zap className="size-3 text-fg-muted" />
+                  )}
+                  <span>{it}</span>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }

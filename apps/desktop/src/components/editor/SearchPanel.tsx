@@ -2,7 +2,6 @@ import { useState } from "react";
 import { Search, Loader2, Image as ImageIcon, MessageSquare } from "lucide-react";
 import { apiClient, type SearchHit } from "@/lib/api";
 import { useEditorStore } from "@/stores/editor-store";
-import { cn } from "@/lib/utils";
 
 export function SearchPanel() {
   const activeAssetId = useEditorStore((s) => s.activeAssetId);
@@ -33,23 +32,24 @@ export function SearchPanel() {
   }
 
   return (
-    <div className="flex flex-col gap-2 border-t border-outline-variant p-3">
+    <div className="flex flex-col gap-1.5 border-t border-hairline pt-2">
       <div className="flex items-center justify-between">
-        <h2 className="text-xs font-medium uppercase tracking-wide text-on-surface-variant">
+        <h2 className="text-[10.5px] font-semibold uppercase tracking-wider text-fg-muted">
           Search
         </h2>
-        <label className="flex cursor-pointer items-center gap-1 text-[10px] text-on-surface-variant">
+        <label className="flex cursor-pointer items-center gap-1 text-[9.5px] text-fg-muted">
           <input
             type="checkbox"
             checked={scopeActive}
             onChange={(e) => setScopeActive(e.target.checked)}
-            className="size-3 accent-primary"
+            className="size-3 accent-accent"
           />
           this asset
         </label>
       </div>
 
-      <div className="flex gap-1">
+      <div className="flex items-center gap-1.5 rounded-sm border border-hairline bg-input px-2 focus-within:border-accent">
+        <Search className="size-3 text-fg-muted" />
         <input
           type="text"
           value={query}
@@ -58,13 +58,13 @@ export function SearchPanel() {
             if (e.key === "Enter") run();
           }}
           placeholder="search frames + transcript"
-          className="min-w-0 flex-1 rounded-md border border-outline-variant bg-surface px-2 py-1.5 text-xs placeholder:text-on-surface-variant/50 focus:border-primary focus:outline-none"
+          className="h-6 min-w-0 flex-1 bg-transparent text-[10.5px] outline-none placeholder:text-fg-subtle"
         />
         <button
           type="button"
           onClick={run}
           disabled={!query.trim() || searching}
-          className="rounded-md bg-primary px-2 text-on-primary transition-colors hover:bg-primary/90 disabled:opacity-40"
+          className="grid size-5 place-items-center rounded-sm bg-accent text-white transition-colors hover:bg-accent-hover disabled:opacity-40"
           aria-label="search"
         >
           {searching ? (
@@ -76,15 +76,15 @@ export function SearchPanel() {
       </div>
 
       {error && (
-        <p className="rounded-sm bg-error-container px-2 py-1 text-[10px] text-on-error-container">
+        <p className="rounded-sm border border-danger/40 bg-[rgba(225,96,96,0.10)] px-2 py-1 text-[10px] text-danger">
           {error}
         </p>
       )}
 
-      <div className="max-h-72 min-h-0 space-y-1 overflow-auto">
+      <div className="nle-scroll max-h-72 min-h-0 space-y-1 overflow-auto">
         {hits.length === 0 && !searching && !error && (
-          <p className="text-[10px] text-on-surface-variant/50">
-            index an asset first (button in the asset row), then search.
+          <p className="text-[10px] text-fg-subtle">
+            Index an asset first, then search.
           </p>
         )}
         {hits.map((hit) => {
@@ -94,11 +94,9 @@ export function SearchPanel() {
               key={`${hit.asset_id}-${hit.timestamp}-${hit.kind}-${hit.text.slice(0, 8)}`}
               type="button"
               onClick={() => jumpTo(hit)}
-              className={cn(
-                "flex w-full flex-col gap-0.5 rounded-sm border border-outline-variant bg-surface-container-high px-2 py-1.5 text-left text-[11px] transition-colors hover:border-primary",
-              )}
+              className="flex w-full flex-col gap-0.5 rounded-sm border border-hairline bg-panel-2 px-2 py-1.5 text-left text-[11px] transition-colors hover:border-accent"
             >
-              <div className="flex items-center gap-1.5 text-on-surface-variant">
+              <div className="flex items-center gap-1.5 text-fg-muted">
                 <Icon className="size-3 shrink-0" />
                 <span className="font-mono">{hit.timestamp.toFixed(1)}s</span>
                 <span className="opacity-50">·</span>
@@ -107,7 +105,7 @@ export function SearchPanel() {
                   {(hit.score * 100).toFixed(0)}%
                 </span>
               </div>
-              <div className="line-clamp-2 text-on-surface">{hit.text}</div>
+              <div className="line-clamp-2 text-fg-default">{hit.text}</div>
             </button>
           );
         })}

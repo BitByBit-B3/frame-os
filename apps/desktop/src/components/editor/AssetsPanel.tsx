@@ -7,11 +7,11 @@ import {
   CircleAlert,
   Loader2,
   RefreshCw,
-  Database,
   CircleCheck,
   Subtitles,
   Image as ImageIcon,
   Sparkles,
+  type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiClient } from "@/lib/api";
@@ -54,7 +54,7 @@ export function AssetsPanel() {
         }
       }
     } catch {
-      /* ignore */
+      return;
     }
   }, [addAsset, updateAsset]);
 
@@ -241,15 +241,15 @@ export function AssetsPanel() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-3 p-3">
-      <div className="flex items-center justify-between">
-        <h2 className="text-xs font-medium uppercase tracking-wide text-on-surface-variant">
+    <div className="flex h-full flex-col gap-2 p-2">
+      <div className="flex h-7 items-center justify-between border-b border-hairline pb-1.5">
+        <h2 className="text-[10.5px] font-semibold uppercase tracking-wider text-fg-muted">
           Assets
         </h2>
         <button
           type="button"
           onClick={() => void refreshAssets()}
-          className="rounded-sm p-1 text-on-surface-variant transition-colors hover:bg-surface-variant"
+          className="grid size-5 place-items-center rounded-sm text-fg-muted transition-colors hover:bg-panel-3 hover:text-fg-strong"
           aria-label="refresh assets"
           title="refresh asset URLs"
         >
@@ -260,30 +260,34 @@ export function AssetsPanel() {
       <div
         {...getRootProps()}
         className={cn(
-          "flex h-32 cursor-pointer flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed bg-surface-container-high px-3 text-center text-sm transition-colors duration-short4 ease-emphasized",
+          "flex h-24 cursor-pointer flex-col items-center justify-center gap-1.5 border-2 border-dashed bg-panel-2 px-3 text-center transition-colors",
           isDragActive
-            ? "border-primary text-primary"
-            : "border-outline-variant text-on-surface-variant hover:border-primary hover:text-primary",
+            ? "border-accent text-accent"
+            : "border-border-strong text-fg-muted hover:border-accent hover:text-accent",
         )}
       >
         <input {...getInputProps()} />
-        <Upload className="size-5" />
-        <span className="text-xs">
-          {isDragActive
-            ? "drop to add"
-            : "drop a video, image, or audio file — pipeline auto-fires on upload"}
+        <Upload className="size-4" />
+        <span className="text-[10.5px]">
+          {isDragActive ? "Drop to add" : "Drop a clip"}
+        </span>
+        <span className="font-mono text-[9.5px] text-fg-subtle">
+          MP4 . MOV . MKV . WebM
         </span>
       </div>
 
-      <div className="min-h-0 flex-1 space-y-2 overflow-auto">
+      <div className="nle-scroll min-h-0 flex-1 space-y-1">
         {assets.length === 0 ? (
-          <p className="px-2 text-xs text-on-surface-variant/60">no assets yet</p>
+          <p className="px-1.5 py-2 text-[10.5px] text-fg-subtle">
+            No assets yet.
+          </p>
         ) : (
           assets.map((asset) => {
             const isActive = asset.id === activeAssetId;
             const ready = asset.status === "ready";
             const processing = asset.status === "processing";
             const failed = asset.status === "failed";
+            const uploading = asset.status === "uploading";
             return (
               <button
                 key={asset.id}
@@ -291,28 +295,30 @@ export function AssetsPanel() {
                 onClick={() => onSelectAsset(asset)}
                 disabled={!ready}
                 className={cn(
-                  "flex w-full flex-col gap-1.5 rounded-md px-2.5 py-2 text-left text-xs transition-colors",
+                  "flex w-full flex-col gap-1 rounded-sm border px-2 py-1.5 text-left transition-colors",
                   isActive
-                    ? "bg-primary-container/40 text-on-primary-container ring-1 ring-primary/40"
+                    ? "border-accent bg-accent-soft"
                     : ready
-                    ? "bg-surface-container-high hover:bg-surface-variant"
-                    : "bg-surface-container-high opacity-80",
+                      ? "border-hairline bg-panel-2 hover:bg-panel-3"
+                      : "border-hairline bg-panel-2 opacity-80",
                   !ready && "cursor-default",
                 )}
               >
-                <div className="flex items-center gap-2">
-                  {asset.status === "uploading" ? (
-                    <Loader2 className="size-3 shrink-0 animate-spin text-primary" />
+                <div className="flex items-center gap-1.5 text-[11px]">
+                  {uploading ? (
+                    <Loader2 className="size-3 shrink-0 animate-spin text-accent" />
                   ) : processing ? (
-                    <Loader2 className="size-3 shrink-0 animate-spin text-primary" />
+                    <Loader2 className="size-3 shrink-0 animate-spin text-accent" />
                   ) : failed ? (
-                    <CircleAlert className="size-3 shrink-0 text-error" />
+                    <CircleAlert className="size-3 shrink-0 text-danger" />
                   ) : (
                     <KindIcon kind={asset.kind} />
                   )}
-                  <span className="truncate font-mono">{asset.filename}</span>
+                  <span className="truncate font-mono text-fg-strong">
+                    {asset.filename}
+                  </span>
                   {ready && (
-                    <CircleCheck className="ml-auto size-3 shrink-0 text-accent-strong" />
+                    <CircleCheck className="ml-auto size-2.5 shrink-0 text-success" />
                   )}
                 </div>
 
@@ -321,12 +327,12 @@ export function AssetsPanel() {
                     src={asset.signedUrl}
                     alt={asset.filename}
                     loading="lazy"
-                    className="ml-5 h-4 w-auto max-w-full rounded-xs object-cover"
+                    className="ml-4 h-4 w-auto max-w-full rounded-xs object-cover"
                   />
                 )}
 
                 {(processing || failed) && (
-                  <div className="ml-5 flex flex-wrap gap-2 font-mono text-[9px]">
+                  <div className="ml-4 flex flex-wrap gap-1.5 font-mono text-[9px]">
                     <StepBadge
                       icon={Subtitles}
                       label="transcript"
@@ -355,23 +361,21 @@ export function AssetsPanel() {
   );
 }
 
-function StepBadge({
-  icon: Icon,
-  label,
-  state,
-}: {
-  icon: typeof Database;
+interface StepBadgeProps {
+  icon: LucideIcon;
   label: string;
   state: PipelineState;
-}) {
+}
+
+function StepBadge({ icon: Icon, label, state }: StepBadgeProps) {
   const color =
     state === "ok"
-      ? "text-accent-strong"
+      ? "text-success"
       : state === "failed"
-      ? "text-error"
-      : state === "running"
-      ? "text-primary"
-      : "text-on-surface-variant/40";
+        ? "text-danger"
+        : state === "running"
+          ? "text-accent"
+          : "text-fg-faint";
   const StatusIcon = state === "running" ? Loader2 : Icon;
   return (
     <span className={cn("inline-flex items-center gap-1 lowercase", color)}>
@@ -423,10 +427,10 @@ function guessKindFromFile(file: File): AssetKind {
 
 function KindIcon({ kind }: { kind: AssetKind }) {
   if (kind === "image") {
-    return <ImageIcon className="size-3 shrink-0 text-on-surface-variant" />;
+    return <ImageIcon className="size-3 shrink-0 text-fg-muted" />;
   }
   if (kind === "audio") {
-    return <Music className="size-3 shrink-0 text-on-surface-variant" />;
+    return <Music className="size-3 shrink-0 text-fg-muted" />;
   }
-  return <Video className="size-3 shrink-0 text-on-surface-variant" />;
+  return <Video className="size-3 shrink-0 text-fg-muted" />;
 }

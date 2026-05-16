@@ -1,10 +1,11 @@
 import uuid
 
 import structlog
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel
 
 from app.core.generation import generate_music_bytes
+from app.core.llm import LLMProvider, provider_from_header
 from app.core.registry import AssetRecord, register_asset
 from app.core.storage import storage
 
@@ -30,12 +31,22 @@ class MusicGenResponse(BaseModel):
 
 
 @router.post("", response_model=MusicGenResponse)
-async def generate_music(request: MusicGenRequest) -> MusicGenResponse:
+async def generate_music(
+    request: MusicGenRequest,
+    provider: LLMProvider = Depends(provider_from_header),
+) -> MusicGenResponse:
     log.info(
         "frameos.generate.music.start",
         prompt=request.prompt[:80],
         duration=request.duration_seconds,
+        provider=provider.name,
     )
+
+    if provider.name == "gemini":
+        log.warning(
+            "frameos.generate.music.gemini_unsupported_falling_back",
+            prompt=request.prompt[:80],
+        )
 
     body = await generate_music_bytes(
         request.prompt,

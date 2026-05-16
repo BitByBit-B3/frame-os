@@ -1,0 +1,301 @@
+import { useState } from "react";
+import { Captions, Sparkles, Film, ChevronDown } from "lucide-react";
+import { Switch } from "@/components/atoms/Switch";
+import { Swatch } from "@/components/atoms/Swatch";
+import { clipPaletteAt } from "@/lib/palette";
+import { fmtTC } from "@/lib/time";
+import { useEditorStore } from "@/stores/editor-store";
+
+interface CaptionStyleSpec {
+  id: string;
+  name: string;
+  color: string;
+  bold?: number;
+  allcaps?: boolean;
+}
+
+const STYLES: ReadonlyArray<CaptionStyleSpec> = [
+  { id: "submagic", name: "Submagic", color: "#22d3ee" },
+  { id: "mrbeast", name: "MrBeast", color: "#ffd60a", allcaps: true, bold: 900 },
+  { id: "hormozi", name: "Hormozi", color: "#22c55e", allcaps: true, bold: 800 },
+  { id: "minimal", name: "Minimal", color: "#ffffff", bold: 500 },
+  { id: "tiktok", name: "TikTok", color: "#ff0050", bold: 700 },
+  { id: "cinematic", name: "Cinematic", color: "#ffffff", bold: 400 },
+  { id: "subtitle", name: "Subtitle", color: "#ffffff", bold: 400 },
+];
+
+const HIGHLIGHT_COLORS = ["#ffd60a", "#22c55e", "#ef4444", "#ffffff"] as const;
+
+const WORD_TIMINGS = [1, 0.8, 1, 0.6, 1, 0.4] as const;
+
+export function CaptionsMode() {
+  const [active, setActive] = useState("mrbeast");
+  const [bounce, setBounce] = useState(true);
+  const [perWord, setPerWord] = useState(true);
+  const [highlight, setHighlight] = useState<string>("#ffd60a");
+  const playhead = useEditorStore((s) => s.playhead);
+  const paletteSlot = clipPaletteAt(7);
+
+  return (
+    <div className="grid h-full min-h-0 grid-cols-[220px_1fr_240px] gap-px bg-hairline">
+      <div className="flex min-h-0 flex-col bg-panel">
+        <div className="flex h-7 shrink-0 items-center gap-1.5 border-b border-hairline px-2.5">
+          <Captions className="size-3 text-fg-muted" />
+          <span className="text-[11px] font-medium">Caption Styles</span>
+        </div>
+        <div className="border-b border-hairline p-2">
+          <button
+            type="button"
+            className="inline-flex h-6 w-full items-center justify-center gap-1 rounded-sm bg-accent px-2 text-[11px] font-medium text-white hover:bg-accent-hover"
+          >
+            <Sparkles className="size-3" />
+            Re-style all
+          </button>
+        </div>
+        <div className="nle-scroll min-h-0 flex-1 p-2">
+          <div className="flex flex-col gap-1">
+            {STYLES.map((s) => {
+              const isActive = active === s.id;
+              const highlightStyles = ["mrbeast", "tiktok", "submagic"].includes(s.id);
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  onClick={() => setActive(s.id)}
+                  className="cursor-pointer p-0.5 text-left"
+                  style={{
+                    border: `1.5px solid ${isActive ? "var(--accent)" : "transparent"}`,
+                  }}
+                >
+                  <div
+                    className="relative grid h-12 place-items-center border border-hairline"
+                    style={{ background: "#0a0a0c" }}
+                  >
+                    <div
+                      style={{
+                        fontFamily: "Inter",
+                        fontSize: 12,
+                        fontWeight: s.bold ?? 800,
+                        color: highlightStyles ? "#fff" : s.color,
+                        textTransform: s.allcaps ? "uppercase" : "none",
+                        letterSpacing: s.allcaps ? "-0.01em" : 0,
+                        textShadow: s.id === "cinematic" ? "0 1px 4px rgba(0,0,0,0.6)" : "none",
+                      }}
+                    >
+                      this{" "}
+                      <span
+                        style={{
+                          background: highlightStyles ? s.color : "transparent",
+                          color: highlightStyles ? "#000" : s.color,
+                          padding: highlightStyles ? "0 4px" : 0,
+                          borderRadius: 2,
+                        }}
+                      >
+                        {s.allcaps ? "CHANGES" : "changes"}
+                      </span>
+                    </div>
+                    <div
+                      className="absolute bottom-[3px] left-[5px] font-mono text-[8.5px]"
+                      style={{
+                        color: "rgba(255,255,255,0.55)",
+                        fontWeight: 500,
+                        letterSpacing: "0.04em",
+                      }}
+                    >
+                      {s.name}
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex min-h-0 flex-col bg-panel">
+        <div className="flex h-7 shrink-0 items-center gap-1 border-b border-hairline px-2">
+          <PanelTab icon={<Captions className="size-3" />} active>Caption Preview</PanelTab>
+          <PanelTab icon={<Film className="size-3" />}>Program</PanelTab>
+          <div className="flex-1" />
+          <button
+            type="button"
+            className="inline-flex h-[18px] items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-1.5 text-[10px] text-fg-default hover:bg-panel-3"
+          >
+            All clips
+            <ChevronDown className="size-2.5" />
+          </button>
+        </div>
+        <div
+          className="flex min-h-0 flex-1 items-center justify-center p-4"
+          style={{ background: "#0a0a0c" }}
+        >
+          <div
+            className="relative h-full max-w-full overflow-hidden"
+            style={{
+              aspectRatio: "9 / 16",
+              background: `linear-gradient(155deg, ${paletteSlot[0]}, ${paletteSlot[1]} 50%, ${paletteSlot[2]})`,
+            }}
+          >
+            <div
+              className="absolute"
+              style={{
+                bottom: "15%",
+                left: "50%",
+                width: "60%",
+                aspectRatio: 1,
+                background:
+                  "radial-gradient(ellipse at 50% 30%, rgba(0,0,0,0.45), transparent 65%)",
+                transform: "translateX(-50%)",
+                pointerEvents: "none",
+              }}
+            />
+            <div
+              className="pointer-events-none absolute inset-0"
+              style={{
+                background:
+                  "radial-gradient(ellipse at 50% 50%, transparent 30%, rgba(0,0,0,0.45) 100%)",
+              }}
+            />
+            <div
+              className="absolute flex justify-center text-center"
+              style={{ left: 12, right: 12, bottom: "22%" }}
+            >
+              <div
+                style={{
+                  fontFamily: "Inter",
+                  fontSize: 22,
+                  fontWeight: 900,
+                  color: "#fff",
+                  letterSpacing: "-0.01em",
+                  textTransform: "uppercase",
+                  lineHeight: 1.15,
+                  textShadow: "0 2px 6px rgba(0,0,0,0.7)",
+                  WebkitTextStroke: "1.5px rgba(0,0,0,0.5)",
+                }}
+              >
+                right and{" "}
+                <span
+                  style={{
+                    background: highlight,
+                    color: "#000",
+                    padding: "0 6px",
+                    WebkitTextStroke: "0",
+                    display: "inline-block",
+                    transform: bounce ? "rotate(-1.5deg) scale(1.05)" : "none",
+                  }}
+                >
+                  THAT'S
+                </span>{" "}
+                the thing
+              </div>
+            </div>
+            <div
+              className="absolute flex justify-center gap-[3px]"
+              style={{ left: 12, right: 12, bottom: "17%" }}
+            >
+              {WORD_TIMINGS.map((w, i) => (
+                <div
+                  key={i}
+                  style={{
+                    width: w * 22,
+                    height: 2,
+                    background: i < 3 ? "var(--accent)" : "rgba(255,255,255,0.3)",
+                  }}
+                />
+              ))}
+            </div>
+            <div
+              className="absolute top-2 left-2.5 font-mono text-[9px]"
+              style={{ color: "rgba(255,255,255,0.55)" }}
+            >
+              9:16 - {fmtTC(playhead)}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="nle-scroll flex min-h-0 flex-col gap-2 bg-panel p-3">
+        <SectionHead>Style - {STYLES.find((s) => s.id === active)?.name ?? ""}</SectionHead>
+        <Row label="Font"><span className="text-[11px]">Inter Black</span></Row>
+        <Row label="Size"><span className="font-mono text-[11px]">72 pt</span></Row>
+        <Row label="Case"><span className="text-[11px]">ALL CAPS</span></Row>
+        <Row label="Position"><span className="text-[11px]">Lower 3rd</span></Row>
+
+        <SectionHead className="pt-1.5">Highlight</SectionHead>
+        <Row label="Color">
+          <div className="flex gap-[3px]">
+            {HIGHLIGHT_COLORS.map((c) => (
+              <Swatch
+                key={c}
+                color={c}
+                active={c === highlight}
+                onClick={() => setHighlight(c)}
+                size={14}
+              />
+            ))}
+          </div>
+        </Row>
+        <Row label="Bounce"><Switch on={bounce} onChange={setBounce} size="sm" /></Row>
+        <Row label="Per-word"><Switch on={perWord} onChange={setPerWord} size="sm" /></Row>
+
+        <SectionHead className="pt-1.5">Animation</SectionHead>
+        <Row label="In"><span className="text-[11px]">Pop</span></Row>
+        <Row label="Out"><span className="text-[11px]">Fade</span></Row>
+        <Row label="Speed"><span className="font-mono text-[11px]">120ms</span></Row>
+
+        <button
+          type="button"
+          className="mt-1.5 inline-flex h-7 w-full items-center justify-center gap-1 rounded-sm bg-accent px-2 text-[11px] font-medium text-white hover:bg-accent-hover"
+        >
+          <Sparkles className="size-2.5" />
+          Apply to all
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PanelTab({
+  icon,
+  active,
+  children,
+}: {
+  icon: React.ReactNode;
+  active?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      className={`inline-flex h-[22px] items-center gap-1 rounded-sm px-2 text-[10.5px] ${active ? "bg-panel-3 text-fg-strong" : "text-fg-muted hover:text-fg-default"}`}
+    >
+      {icon}
+      {children}
+    </button>
+  );
+}
+
+function SectionHead({
+  children,
+  className = "",
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div
+      className={`text-[9px] font-semibold uppercase tracking-wider text-fg-subtle ${className}`}
+    >
+      {children}
+    </div>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 py-1 text-[11px]">
+      <span className="text-fg-muted">{label}</span>
+      <div className="flex min-w-0 justify-end">{children}</div>
+    </div>
+  );
+}

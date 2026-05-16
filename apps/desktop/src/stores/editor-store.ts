@@ -71,6 +71,7 @@ interface EditorStore {
   commandPaletteOpen: boolean;
   openCommandPalette: () => void;
   closeCommandPalette: () => void;
+  toggleCommandPalette: () => void;
 
   aiToolsOpen: boolean;
   toggleAITools: () => void;
@@ -152,6 +153,8 @@ export const useEditorStore = create<EditorStore>()(
       commandPaletteOpen: false,
       openCommandPalette: () => set({ commandPaletteOpen: true }),
       closeCommandPalette: () => set({ commandPaletteOpen: false }),
+      toggleCommandPalette: () =>
+        set((s) => ({ commandPaletteOpen: !s.commandPaletteOpen })),
 
       aiToolsOpen: false,
       toggleAITools: () => set((s) => ({ aiToolsOpen: !s.aiToolsOpen })),
