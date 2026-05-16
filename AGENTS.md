@@ -17,9 +17,9 @@ killer feature: **auto-edit** — drop raw footage, chat a goal, get an editable
 read in this order. they're load-bearing.
 
 1. **`README.md`** — the user's vision in their own voice. constantly evolving. **re-read every time you start a task.**
-2. **`DESIGN.md`** — the spec. architecture, feature tiers, auto-edit pipeline, demo script, 20-hr timebox. canonical source for "what we're building".
-3. **`NOT-DOING.md`** — explicit cuts. if you're tempted to add something, check here first. if your idea is in this file, don't build it without asking the human.
-4. **`PLAN.md`** — hour-by-hour implementation tasks (generated after design sign-off). this is the to-do list.
+2. **`docs/DESIGN.md`** — the spec. architecture, feature tiers, auto-edit pipeline, demo script, 20-hr timebox. canonical source for "what we're building".
+3. **`docs/NOT-DOING.md`** — explicit cuts. if you're tempted to add something, check here first. if your idea is in this file, don't build it without asking the human.
+4. **`docs/PLAN.md`** — hour-by-hour implementation tasks (generated after design sign-off). this is the to-do list.
 
 ---
 
@@ -230,12 +230,12 @@ in as they finish.
 
 ## things AI agents commonly get wrong in this repo
 
-- **adding features not in DESIGN.md tier 1/2/3** — check `NOT-DOING.md` first
+- **adding features not in docs/DESIGN.md tier 1/2/3** — check `docs/NOT-DOING.md` first
 - **adding new dependencies without justification** — every npm/pypi/crate add is a build-time cost. justify in the PR
 - **writing helm charts** — plain k8s yaml is locked. no helm
 - **using openai / claude / mistral APIs for model calls** — gemini is the sponsor. all model calls route through `backend/app/core/gemini.py`
 - **bypassing the backend for gemini calls** — desktop never sees the API key
-- **adding auth** — single-user local mode this hackathon. see NOT-DOING.md
+- **adding auth** — single-user local mode this hackathon. see docs/NOT-DOING.md
 - **migrating to a database** — zustand on the client, in-process dict on the server. db is post-hackathon
 - **shipping without re-reading `README.md`** — the user keeps adding ideas
 
@@ -243,7 +243,7 @@ in as they finish.
 
 ## the user's voice
 
-casual lowercase. "sorta", "ykwim", "shit like that", "man thanks". when you write user-facing copy, docs, commit messages, or PR descriptions — **match this voice**. don't be precious. `README.md` and `NOT-DOING.md` are the reference.
+casual lowercase. "sorta", "ykwim", "shit like that", "man thanks". when you write user-facing copy, docs, commit messages, or PR descriptions — **match this voice**. don't be precious. `README.md` and `docs/NOT-DOING.md` are the reference.
 
 precise commands and code stay precise. casual voice is for prose.
 
@@ -252,6 +252,6 @@ precise commands and code stay precise. casual voice is for prose.
 ## when in doubt
 
 1. re-read `README.md`
-2. check `DESIGN.md` for the canonical decision
-3. check `NOT-DOING.md` for explicit cuts
+2. check `docs/DESIGN.md` for the canonical decision
+3. check `docs/NOT-DOING.md` for explicit cuts
 4. if still unclear — **ask the human before generating code**. an unanswered question costs less than a wrong implementation

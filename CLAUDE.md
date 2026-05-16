@@ -7,9 +7,9 @@
 ## reading order when context is tight
 
 1. `README.md` — the user's evolving vision
-2. `DESIGN.md` — canonical spec
-3. `NOT-DOING.md` — cuts
-4. `PLAN.md` — current task list (after design sign-off)
+2. `docs/DESIGN.md` — canonical spec
+3. `docs/NOT-DOING.md` — cuts
+4. `docs/PLAN.md` — current task list (after design sign-off)
 5. `AGENTS.md` — universal agent rules
 6. `backend/app/core/` — gemini wrapper, timeline, prompts
 7. `desktop/src/stores/editor-store.ts` — frontend state shape
@@ -22,10 +22,10 @@
 | skill | when to invoke |
 |---|---|
 | **superpowers:brainstorming** | any new feature, scope change, or "should we do X" question — BEFORE writing code |
-| **superpowers:writing-plans** | any task with >3 steps; output goes in `PLAN.md` |
+| **superpowers:writing-plans** | any task with >3 steps; output goes in `docs/PLAN.md` |
 | **superpowers:test-driven-development** | every non-trivial feature or bug fix — tests first, then implementation |
 | **superpowers:verification-before-completion** | before claiming a task is done — run lint + tests + smoke and report the output |
-| **superpowers:executing-plans** | when working through tasks in `PLAN.md` |
+| **superpowers:executing-plans** | when working through tasks in `docs/PLAN.md` |
 | **superpowers:using-git-worktrees** | when starting a feature branch that needs isolation from current workspace |
 | **superpowers:systematic-debugging** | any bug or unexpected behavior — reproduce → minimise → hypothesise → fix |
 | **superpowers:dispatching-parallel-agents** | when 2+ independent tasks can run without shared state |
@@ -49,7 +49,7 @@
 | **rust-reviewer** | tauri rust core changes |
 | **build-error-resolver** | when builds fail; minimal diffs only |
 | **e2e-runner** | for auto-edit smoke tests |
-| **doc-updater** | when DESIGN.md or AGENTS.md needs to reflect new reality |
+| **doc-updater** | when docs/DESIGN.md or AGENTS.md needs to reflect new reality |
 | **refactor-cleaner** | end-of-day, dead-code pass |
 | **general-purpose** / **Explore** | searching the repo when unsure where something lives |
 
@@ -60,7 +60,7 @@ run them **in parallel** when tasks are independent (multiple tool calls in a si
 ## ABSOLUTE rules (never break)
 
 - **never delete or move files in `samples/`** — that's the hero demo footage; losing it kills the demo
-- **never modify `NOT-DOING.md` without explicit human confirmation** — only the human prunes scope
+- **never modify `docs/NOT-DOING.md` without explicit human confirmation** — only the human prunes scope
 - **never bypass the brainstorming → writing-plans flow for new features** — even if "it'll just take a sec"
 - **never commit secrets** — `.env`, k8s secrets, API keys. always check `git status` before staging
 - **never use `--no-verify`** on git commits — fix the hook failure, don't skip it
@@ -80,7 +80,7 @@ run them **in parallel** when tasks are independent (multiple tool calls in a si
 - if a build error blocks progress for >5 min, dispatch `build-error-resolver`
 - if you're about to create a 3+ step plan, run `superpowers:writing-plans` instead
 - if you're about to write something that already exists, dispatch `Explore` to find it
-- update `PLAN.md` as tasks complete — strikethrough done items, move slipped items to the bottom
+- update `docs/PLAN.md` as tasks complete — strikethrough done items, move slipped items to the bottom
 
 ---
 
