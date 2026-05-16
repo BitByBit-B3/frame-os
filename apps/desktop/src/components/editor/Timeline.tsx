@@ -324,7 +324,7 @@ export function Timeline() {
       />
 
       <div
-        className="relative min-h-0 flex-1 overflow-auto bg-timeline"
+        className="nle-scroll relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden bg-timeline"
         style={{
           cursor:
             tool === "razor"
@@ -334,43 +334,46 @@ export function Timeline() {
                 : "default",
         }}
       >
-        {rows.map((row) => (
-          <TimelineTrack
-            key={`${row.trackId}-${row.kind}`}
-            trackId={row.trackId}
-            kind={row.kind}
-            primary={row.primary}
-            sub={row.sub}
-            height={row.height}
-            dim={row.dim}
-            headerWidth={HEADER_W}
-            total={total}
-            viewport={viewport}
-            items={row.items}
-            selectedClipId={selectedClipId}
-            onSelect={handleClipClick}
-            onMoveClip={updateClipStart}
-            onTrimClip={trimClip}
-            onDropAsset={row.kind === "video" && row.primary ? handleDropAsset : undefined}
-            onContextMenuClip={handleClipContextMenu}
-            snap={snap}
-            snapTargets={snapTargets}
-          />
-        ))}
-
-        <AddTrackControl headerWidth={HEADER_W} onAdd={addTrack} />
-
-        {phRatio >= 0 && phRatio <= 1 && (
-          <div
-            className="pointer-events-none absolute inset-y-0 z-[4]"
-            style={{ left: `${HEADER_W}px`, right: 0 }}
-          >
-            <div
-              className="absolute inset-y-0 w-px bg-accent opacity-65"
-              style={{ left: `${phRatio * 100}%` }}
+        <div className="relative">
+          {rows.map((row, i) => (
+            <TimelineTrack
+              key={`${row.trackId}-${row.kind}`}
+              trackId={row.trackId}
+              kind={row.kind}
+              primary={row.primary}
+              sub={row.sub}
+              height={row.height}
+              dim={row.dim}
+              headerWidth={HEADER_W}
+              total={total}
+              viewport={viewport}
+              items={row.items}
+              selectedClipId={selectedClipId}
+              onSelect={handleClipClick}
+              onMoveClip={updateClipStart}
+              onTrimClip={trimClip}
+              onDropAsset={row.kind === "video" && row.primary ? handleDropAsset : undefined}
+              onContextMenuClip={handleClipContextMenu}
+              snap={snap}
+              snapTargets={snapTargets}
+              band={i % 2 === 1}
             />
-          </div>
-        )}
+          ))}
+
+          <AddTrackControl headerWidth={HEADER_W} onAdd={addTrack} />
+
+          {phRatio >= 0 && phRatio <= 1 && (
+            <div
+              className="pointer-events-none absolute inset-y-0 z-[4]"
+              style={{ left: `${HEADER_W}px`, right: 0 }}
+            >
+              <div
+                className="absolute inset-y-0 w-px bg-accent opacity-65"
+                style={{ left: `${phRatio * 100}%` }}
+              />
+            </div>
+          )}
+        </div>
       </div>
 
       {showMinimap && (

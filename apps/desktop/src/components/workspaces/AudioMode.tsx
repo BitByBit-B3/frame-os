@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Music,
   Plus,
   Sparkles,
   Loader2,
   Play,
+  Pause,
   Layers,
   Activity,
   AudioLines,
@@ -120,9 +121,14 @@ export function AudioMode() {
   const [genPrompt, setGenPrompt] = useState(
     "upbeat cinematic background music",
   );
+  const [auditioningId, setAuditioningId] = useState<string | null>(null);
   const project = useEditorStore((s) => s.project);
   const assets = useEditorStore((s) => s.assets);
   const timeline = useEditorStore((s) => s.timeline);
+  const playhead = useEditorStore((s) => s.playhead);
+  const isPlaying = useEditorStore((s) => s.isPlaying);
+  const setPlaying = useEditorStore((s) => s.setPlaying);
+  const setPlayhead = useEditorStore((s) => s.setPlayhead);
   const addAsset = useEditorStore((s) => s.addAsset);
 
   const audioAssets = useMemo(
@@ -133,6 +139,87 @@ export function AudioMode() {
   const library = audioAssets.filter((a) => !a.generated);
 
   const channels = useMemo(() => buildChannelsFromTimeline(timeline), [timeline]);
+
+  const activeClip = useMemo(() => {
+    if (!timeline) return null;
+    for (const track of timeline.tracks) {
+      if (track.kind !== "video") continue;
+      const found = track.clips?.find(
+        (c) => playhead >= c.start && playhead < c.start + (c.out - c.in),
+      );
+      if (found) return found;
+    }
+    for (const track of timeline.tracks) {
+      if (track.kind !== "video") continue;
+      const first = track.clips?.[0];
+      if (first) return first;
+    }
+    return null;
+  }, [timeline, playhead]);
+
+  const programAsset = useMemo(() => {
+    if (!activeClip) return null;
+    return assets.find((a) => a.id === activeClip.source) ?? null;
+  }, [activeClip, assets]);
+
+  const programUrl = programAsset?.signedUrl ?? "";
+  const programSeek = useMemo(() => {
+    if (!activeClip) return playhead;
+    if (
+      playhead >= activeClip.start &&
+      playhead < activeClip.start + (activeClip.out - activeClip.in)
+    ) {
+      return activeClip.in + (playhead - activeClip.start);
+    }
+    return activeClip.in;
+  }, [activeClip, playhead]);
+
+  const programRef = useRef<HTMLVideoElement | null>(null);
+  const auditionRef = useRef<HTMLAudioElement | null>(null);
+
+  useEffect(() => {
+    const v = programRef.current;
+    if (!v) return;
+    if (Math.abs(v.currentTime - programSeek) > 0.2) {
+      try {
+        v.currentTime = programSeek;
+      } catch {
+        void 0;
+      }
+    }
+  }, [programSeek, programUrl]);
+
+  useEffect(() => {
+    const v = programRef.current;
+    if (!v) return;
+    if (isPlaying) {
+      const p = v.play();
+      if (p && typeof p.catch === "function") p.catch(() => void 0);
+    } else {
+      v.pause();
+    }
+  }, [isPlaying, programUrl]);
+
+  useEffect(() => {
+    if (!auditioningId) {
+      auditionRef.current?.pause();
+      return;
+    }
+    setPlaying(false);
+    const a = auditionRef.current;
+    const asset = assets.find((x) => x.id === auditioningId);
+    if (!a || !asset) return;
+    if (a.src !== asset.signedUrl) {
+      a.src = asset.signedUrl;
+    }
+    a.currentTime = 0;
+    const p = a.play();
+    if (p && typeof p.catch === "function") p.catch(() => void 0);
+  }, [auditioningId, assets, setPlaying]);
+
+  const toggleAudition = (assetId: string) => {
+    setAuditioningId((prev) => (prev === assetId ? null : assetId));
+  };
 
   async function onGenerateMusic() {
     setGenError(null);
@@ -171,7 +258,28 @@ export function AudioMode() {
   }
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-[240px_1fr_240px] gap-px bg-hairline">
+    <div className="relative grid h-full min-h-0 grid-cols-[240px_1fr_240px] gap-px bg-hairline">
+      <video
+        ref={programRef}
+        src={programUrl}
+        playsInline
+        preload="auto"
+        style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
+        onTimeUpdate={(e) => {
+          if (!isPlaying || !activeClip) return;
+          const next = activeClip.start + (e.currentTarget.currentTime - activeClip.in);
+          setPlayhead(Math.max(0, next));
+        }}
+        onEnded={() => setPlaying(false)}
+        onError={() => setPlaying(false)}
+      />
+      <audio
+        ref={auditionRef}
+        preload="auto"
+        onEnded={() => setAuditioningId(null)}
+        onError={() => setAuditioningId(null)}
+        style={{ display: "none" }}
+      />
       <div className="flex min-h-0 flex-col bg-panel">
         <div className="flex h-7 shrink-0 items-center gap-1.5 border-b border-hairline px-2.5">
           <Music className="size-3 text-fg-muted" />
@@ -218,7 +326,12 @@ export function AudioMode() {
                   <SectionHead>Generated - {generated.length}</SectionHead>
                   <div className="mt-1 flex flex-col gap-1">
                     {generated.map((t) => (
-                      <MusicRow key={t.id} track={t} />
+                      <MusicRow
+                        key={t.id}
+                        track={t}
+                        playing={auditioningId === t.id}
+                        onToggle={() => toggleAudition(t.id)}
+                      />
                     ))}
                   </div>
                 </>
@@ -230,7 +343,12 @@ export function AudioMode() {
                   </SectionHead>
                   <div className="mt-1 flex flex-col gap-1">
                     {library.map((t) => (
-                      <MusicRow key={t.id} track={t} />
+                      <MusicRow
+                        key={t.id}
+                        track={t}
+                        playing={auditioningId === t.id}
+                        onToggle={() => toggleAudition(t.id)}
+                      />
                     ))}
                   </div>
                 </>
@@ -316,17 +434,39 @@ function EmptyAudio() {
   );
 }
 
-function MusicRow({ track }: { track: MusicTrackDisplay }) {
+function MusicRow({
+  track,
+  playing,
+  onToggle,
+}: {
+  track: MusicTrackDisplay;
+  playing: boolean;
+  onToggle: () => void;
+}) {
   return (
     <div
+      onClick={onToggle}
       className="flex cursor-pointer items-center gap-1.5 rounded-sm bg-panel-2 p-1.5 hover:bg-panel-3"
+      style={playing ? { boxShadow: "0 0 0 1px var(--accent)" } : undefined}
     >
       <button
         type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          onToggle();
+        }}
+        aria-label={playing ? "Pause audition" : "Play audition"}
         className="grid size-5 shrink-0 place-items-center rounded-sm"
-        style={{ background: "var(--bg-panel-3)", color: "var(--fg-muted)" }}
+        style={{
+          background: playing ? "var(--accent)" : "var(--bg-panel-3)",
+          color: playing ? "#fff" : "var(--fg-muted)",
+        }}
       >
-        <Play className="size-2.5" fill="currentColor" />
+        {playing ? (
+          <Pause className="size-2.5" fill="currentColor" />
+        ) : (
+          <Play className="size-2.5" fill="currentColor" />
+        )}
       </button>
       <div className="min-w-0 flex-1">
         <div className="truncate text-[11px] font-medium text-fg-strong">{track.name}</div>

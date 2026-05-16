@@ -50,6 +50,7 @@ interface TimelineTrackProps {
   onContextMenuClip?: (clipId: string, x: number, y: number) => void;
   snap?: boolean;
   snapTargets?: readonly number[];
+  band?: boolean;
 }
 
 export function TimelineTrack({
@@ -71,6 +72,7 @@ export function TimelineTrack({
   onContextMenuClip,
   snap,
   snapTargets,
+  band,
 }: TimelineTrackProps) {
   const span = viewport[1] - viewport[0];
   const hidden = useEditorStore((s) => s.trackHidden[trackId] ?? false);
@@ -83,6 +85,7 @@ export function TimelineTrack({
         height,
         opacity: dim || hidden ? 0.4 : 1,
         transition: "height 200ms, opacity 200ms",
+        background: band ? "rgba(255,255,255,0.012)" : "transparent",
       }}
     >
       <TrackHeader
