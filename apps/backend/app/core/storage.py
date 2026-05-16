@@ -45,11 +45,18 @@ class S3Storage:
 
     async def presigned_url(self, key: str, expires: int = 900) -> str:
         async with self._client() as client:
-            return await client.generate_presigned_url(
+            url = await client.generate_presigned_url(
                 "get_object",
                 Params={"Bucket": settings.s3_bucket, "Key": key},
                 ExpiresIn=expires,
             )
+        if (
+            settings.s3_public_url
+            and settings.s3_endpoint_url
+            and settings.s3_endpoint_url != settings.s3_public_url
+        ):
+            url = url.replace(settings.s3_endpoint_url, settings.s3_public_url, 1)
+        return url
 
 
 storage = S3Storage()

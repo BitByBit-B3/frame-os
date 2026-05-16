@@ -7,6 +7,7 @@ data:
   ENV: "dev"
   PORT: "8080"
   S3_ENDPOINT_URL: "http://seaweedfs:8333"
+  S3_PUBLIC_URL: "http://localhost:30333"
   S3_BUCKET: "frameos"
   S3_REGION: "us-east-1"
   QDRANT_URL: "http://qdrant:6333"

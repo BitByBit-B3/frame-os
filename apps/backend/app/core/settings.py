@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     pexels_api_key: str = ""
 
     s3_endpoint_url: str = "http://seaweedfs:8333"
+    s3_public_url: str = "http://localhost:30333"
     s3_access_key: str = "frameos"
     s3_secret_key: str = "frameoslocalkey"
     s3_bucket: str = "frameos"
