@@ -1,0 +1,39 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
+load("@aspect_rules_ts//ts:defs.bzl", "ts_project")
+load("@npm//:defs.bzl", "npm_link_all_packages")
+
+npm_link_all_packages(name = "node_modules")
+
+ts_project(
+    name = "sfx_lib",
+    srcs = glob(["src/**/*.ts"], exclude = ["src/**/*.test.ts"]),
+    declaration = True,
+    tsconfig = "tsconfig.json",
+    deps = [":node_modules/remotion"],
+    visibility = ["//visibility:public"],
+)
+
+js_library(
+    name = "sfx",
+    srcs = ["package.json"],
+    deps = [":sfx_lib"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "assets",
+    srcs = glob(["assets/*.mp3"]),
+    visibility = ["//visibility:public"],
+)
+
+js_test(
+    name = "test",
+    data = [
+        ":sfx_lib",
+        ":node_modules/vitest",
+        "vitest.config.ts",
+    ] + glob(["src/**/*.test.ts"]),
+    entry_point = ":node_modules/vitest/bin/vitest.js",
+    fixed_args = ["run"],
+    tags = ["unit"],
+)
