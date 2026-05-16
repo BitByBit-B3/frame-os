@@ -1,0 +1,19 @@
+# Bazel
+/bazel-*
+/.bazelrc.user
+
+# Node
+node_modules/
+.pnpm-store/
+
+# Remotion / build outputs
+/out/
+*.log
+
+# OS
+.DS_Store
+
+# Editor
+.idea/
+.vscode/
+*.swp

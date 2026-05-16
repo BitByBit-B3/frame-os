@@ -1,0 +1,22 @@
+# === Common ===
+common --enable_bzlmod
+common --registry=https://bcr.bazel.build
+
+# === Build ===
+build --incompatible_strict_action_env
+build --verbose_failures
+
+# === Test ===
+test --test_output=errors
+test --test_summary=detailed
+
+# === Aspect rules_js compatibility ===
+# Required for first-party JS resolution
+common --@aspect_rules_js//js:enable_runfiles=true
+
+# === Remote cache (uncomment + add creds when ready) ===
+# build --remote_cache=grpcs://remote.buildbuddy.io
+# build --remote_header=x-buildbuddy-api-key=YOUR_KEY_HERE
+
+# === User-local overrides ===
+try-import %workspace%/.bazelrc.user
