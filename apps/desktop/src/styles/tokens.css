@@ -1,15 +1,15 @@
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500;600&display=swap');
 
 :root {
-  --bg-canvas: #1a1a1c;
-  --bg-panel: #202022;
-  --bg-panel-2: #2a2a2d;
-  --bg-panel-3: #34343a;
-  --bg-panel-4: #3f3f46;
-  --bg-timeline: #161618;
-  --bg-input: #18181a;
-  --bg-toolbar: #232326;
-  --bg-overlay: rgba(8, 9, 11, 0.78);
+  --bg-canvas: #101012;
+  --bg-panel: #1c1c1f;
+  --bg-panel-2: #26262a;
+  --bg-panel-3: #313137;
+  --bg-panel-4: #3d3d44;
+  --bg-timeline: #08080a;
+  --bg-input: #161618;
+  --bg-toolbar: #1f1f22;
+  --bg-overlay: rgba(0, 0, 0, 0.78);
 
   --fg-default: #d8d8dc;
   --fg-strong: #f4f4f6;

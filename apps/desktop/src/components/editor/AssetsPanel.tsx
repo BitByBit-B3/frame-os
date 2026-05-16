@@ -298,12 +298,12 @@ export function AssetsPanel() {
                 onClick={() => onSelectAsset(asset)}
                 disabled={!ready}
                 className={cn(
-                  "flex w-full flex-col gap-1 rounded-sm border px-2 py-1.5 text-left transition-colors",
+                  "flex w-full flex-col gap-1 rounded-sm px-2 py-1.5 text-left transition-colors",
                   isActive
-                    ? "border-accent bg-accent-soft"
+                    ? "bg-accent-soft text-accent"
                     : ready
-                      ? "border-hairline bg-panel-2 hover:bg-panel-3"
-                      : "border-hairline bg-panel-2 opacity-80",
+                      ? "bg-panel-2 hover:bg-panel-3"
+                      : "bg-panel-2 opacity-80",
                   !ready && "cursor-default",
                 )}
               >
