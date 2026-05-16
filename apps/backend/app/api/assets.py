@@ -4,6 +4,7 @@ from pathlib import Path
 
 import structlog
 from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
 from app.core import db, gemini_file_api
@@ -147,6 +148,28 @@ async def get_asset_summary(asset_id: str) -> AssetSummary:
         raise HTTPException(404, f"asset {asset_id} not found")
     signed_url = await storage.presigned_url(record.s3_key, expires=3600)
     return _to_summary(record, signed_url)
+
+
+@router.get("/{asset_id}/stream")
+async def stream_asset(asset_id: str) -> StreamingResponse:
+    record = get_asset(asset_id)
+    if record is None:
+        raise HTTPException(404, f"asset {asset_id} not found")
+    body = await storage.get_object(record.s3_key)
+
+    def iterator():
+        chunk_size = 64 * 1024
+        for start in range(0, len(body), chunk_size):
+            yield body[start : start + chunk_size]
+
+    return StreamingResponse(
+        iterator(),
+        media_type=record.content_type or "application/octet-stream",
+        headers={
+            "Accept-Ranges": "bytes",
+            "Cache-Control": "public, max-age=3600",
+        },
+    )
 
 
 def _to_summary(record: AssetRecord, signed_url: str) -> AssetSummary:

@@ -12,6 +12,7 @@ import {
 import { ClipThumb } from "@/components/atoms/ClipThumb";
 import { Slider } from "@/components/atoms/Slider";
 import { useEditorStore } from "@/stores/editor-store";
+import { apiClient } from "@/lib/api";
 import type { Clip, ClipColor, ColorBalance, LutName } from "@/types/timeline";
 import { DEFAULT_CLIP_COLOR } from "@/types/timeline";
 import { colorToCssFilter, lutThumbFilter } from "@/lib/color-grade";
@@ -183,6 +184,9 @@ export function ColorMode() {
     ? assets.find((a) => a.id === previewAssetId) ?? null
     : null;
   const previewUrl = previewAsset?.signedUrl ?? "";
+  const previewStreamUrl = previewAsset
+    ? `${apiClient.baseUrl}/assets/${encodeURIComponent(previewAsset.id)}/stream`
+    : "";
 
   const previewSeek = useMemo(() => {
     if (!previewClip) return 0;
@@ -489,7 +493,12 @@ export function ColorMode() {
 
         <div className="flex flex-col gap-1">
           <SectionHead>Scope - RGB Parade</SectionHead>
-          <Parade sourceVideo={beforeVideoRef.current} width={240} height={140} />
+          <Parade
+            videoRef={beforeVideoRef}
+            previewUrl={previewStreamUrl}
+            width={240}
+            height={140}
+          />
         </div>
       </div>
     </div>
@@ -883,7 +892,8 @@ function ColorWheels({
 }
 
 interface ParadeProps {
-  sourceVideo: HTMLVideoElement | null;
+  videoRef: React.RefObject<HTMLVideoElement | null>;
+  previewUrl: string;
   width: number;
   height: number;
 }
@@ -891,10 +901,29 @@ interface ParadeProps {
 const PARADE_COLUMNS = 96;
 const PARADE_SAMPLE_HEIGHT = 48;
 
-function Parade({ sourceVideo, width, height }: ParadeProps) {
+function Parade({ videoRef, previewUrl, width, height }: ParadeProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const sampleCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fallbackVideoRef = useRef<HTMLVideoElement | null>(null);
   const rafRef = useRef<number | null>(null);
+  const [taintMode, setTaintMode] = useState(false);
+
+  useEffect(() => {
+    if (!previewUrl) return;
+    let v = fallbackVideoRef.current;
+    if (!v) {
+      v = document.createElement("video");
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = "auto";
+      v.crossOrigin = "anonymous";
+      fallbackVideoRef.current = v;
+    }
+    if (v.src !== previewUrl) {
+      v.src = previewUrl;
+      v.load();
+    }
+  }, [previewUrl]);
 
   useEffect(() => {
     const draw = () => {
@@ -923,9 +952,14 @@ function Parade({ sourceVideo, width, height }: ParadeProps) {
       const blues = new Float32Array(PARADE_COLUMNS);
 
       let haveData = false;
+      const primary = videoRef.current;
+      const fallback = fallbackVideoRef.current;
+      const candidates: (HTMLVideoElement | null)[] = taintMode
+        ? [fallback, primary]
+        : [primary, fallback];
 
-      const v = sourceVideo;
-      if (v && v.videoWidth > 0 && v.videoHeight > 0 && v.readyState >= 2) {
+      for (const v of candidates) {
+        if (!v || v.videoWidth <= 0 || v.videoHeight <= 0 || v.readyState < 2) continue;
         let sample = sampleCanvasRef.current;
         if (!sample) {
           sample = document.createElement("canvas");
@@ -934,28 +968,28 @@ function Parade({ sourceVideo, width, height }: ParadeProps) {
           sampleCanvasRef.current = sample;
         }
         const sctx = sample.getContext("2d", { willReadFrequently: true });
-        if (sctx) {
-          try {
-            sctx.drawImage(v, 0, 0, PARADE_COLUMNS, PARADE_SAMPLE_HEIGHT);
-            const data = sctx.getImageData(0, 0, PARADE_COLUMNS, PARADE_SAMPLE_HEIGHT).data;
-            for (let x = 0; x < PARADE_COLUMNS; x += 1) {
-              let r = 0;
-              let g = 0;
-              let b = 0;
-              for (let y = 0; y < PARADE_SAMPLE_HEIGHT; y += 1) {
-                const idx = (y * PARADE_COLUMNS + x) * 4;
-                r += data[idx] ?? 0;
-                g += data[idx + 1] ?? 0;
-                b += data[idx + 2] ?? 0;
-              }
-              reds[x] = r / PARADE_SAMPLE_HEIGHT / 255;
-              greens[x] = g / PARADE_SAMPLE_HEIGHT / 255;
-              blues[x] = b / PARADE_SAMPLE_HEIGHT / 255;
+        if (!sctx) continue;
+        try {
+          sctx.drawImage(v, 0, 0, PARADE_COLUMNS, PARADE_SAMPLE_HEIGHT);
+          const data = sctx.getImageData(0, 0, PARADE_COLUMNS, PARADE_SAMPLE_HEIGHT).data;
+          for (let x = 0; x < PARADE_COLUMNS; x += 1) {
+            let r = 0;
+            let g = 0;
+            let b = 0;
+            for (let y = 0; y < PARADE_SAMPLE_HEIGHT; y += 1) {
+              const idx = (y * PARADE_COLUMNS + x) * 4;
+              r += data[idx] ?? 0;
+              g += data[idx + 1] ?? 0;
+              b += data[idx + 2] ?? 0;
             }
-            haveData = true;
-          } catch {
-            haveData = false;
+            reds[x] = r / PARADE_SAMPLE_HEIGHT / 255;
+            greens[x] = g / PARADE_SAMPLE_HEIGHT / 255;
+            blues[x] = b / PARADE_SAMPLE_HEIGHT / 255;
           }
+          haveData = true;
+          break;
+        } catch {
+          if (!taintMode) setTaintMode(true);
         }
       }
 
@@ -967,9 +1001,9 @@ function Parade({ sourceVideo, width, height }: ParadeProps) {
         stroke: string,
         fill: string,
       ) => {
-        ctx.strokeStyle = "rgba(255,255,255,0.05)";
+        ctx.strokeStyle = "rgba(255,255,255,0.12)";
         ctx.lineWidth = 1;
-        for (let i = 1; i < 4; i += 1) {
+        for (let i = 0; i <= 4; i += 1) {
           const y = pad + ((height - pad * 2) * i) / 4;
           ctx.beginPath();
           ctx.moveTo(offsetX + 2, y);
@@ -1000,15 +1034,15 @@ function Parade({ sourceVideo, width, height }: ParadeProps) {
           else ctx.lineTo(px, py);
         }
         ctx.strokeStyle = stroke;
-        ctx.lineWidth = 1.25;
+        ctx.lineWidth = 1.4;
         ctx.stroke();
       };
 
-      drawChannel(0, reds, "rgba(230,80,80,0.95)", "rgba(230,80,80,0.25)");
-      drawChannel(paneW, greens, "rgba(110,210,120,0.95)", "rgba(110,210,120,0.25)");
-      drawChannel(paneW * 2, blues, "rgba(90,160,255,0.95)", "rgba(90,160,255,0.25)");
+      drawChannel(0, reds, "rgba(230,80,80,0.95)", "rgba(230,80,80,0.28)");
+      drawChannel(paneW, greens, "rgba(110,210,120,0.95)", "rgba(110,210,120,0.28)");
+      drawChannel(paneW * 2, blues, "rgba(90,160,255,0.95)", "rgba(90,160,255,0.28)");
 
-      ctx.strokeStyle = "rgba(255,255,255,0.1)";
+      ctx.strokeStyle = "rgba(255,255,255,0.18)";
       ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.moveTo(paneW, 0);
@@ -1016,6 +1050,14 @@ function Parade({ sourceVideo, width, height }: ParadeProps) {
       ctx.moveTo(paneW * 2, 0);
       ctx.lineTo(paneW * 2, height);
       ctx.stroke();
+
+      ctx.font = "9px ui-monospace, monospace";
+      ctx.fillStyle = "rgba(230,80,80,0.85)";
+      ctx.fillText("R", 4, 11);
+      ctx.fillStyle = "rgba(110,210,120,0.9)";
+      ctx.fillText("G", paneW + 4, 11);
+      ctx.fillStyle = "rgba(90,160,255,0.9)";
+      ctx.fillText("B", paneW * 2 + 4, 11);
 
       ctx.restore();
       rafRef.current = requestAnimationFrame(draw);
@@ -1025,7 +1067,21 @@ function Parade({ sourceVideo, width, height }: ParadeProps) {
     return () => {
       if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
     };
-  }, [sourceVideo, width, height]);
+  }, [videoRef, width, height, taintMode]);
+
+  useEffect(() => {
+    const fb = fallbackVideoRef.current;
+    if (!fb) return;
+    const primary = videoRef.current;
+    const t = primary?.currentTime ?? 0;
+    if (Number.isFinite(t) && Math.abs(fb.currentTime - t) > 0.25) {
+      try {
+        fb.currentTime = t;
+      } catch {
+        void 0;
+      }
+    }
+  });
 
   return (
     <canvas
