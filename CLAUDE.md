@@ -10,10 +10,11 @@
 2. `docs/DESIGN.md` — canonical spec
 3. `docs/NOT-DOING.md` — cuts
 4. `docs/PLAN.md` — current task list (after design sign-off)
-5. `AGENTS.md` — universal agent rules
-6. `backend/app/core/` — gemini wrapper, timeline, prompts
-7. `desktop/src/stores/editor-store.ts` — frontend state shape
-8. `infra/k8s/` — cluster manifests
+5. `docs/PRODUCT-DESIGN.md` — UI/UX brief (frontend work + claude.ai design generation)
+6. `AGENTS.md` — universal agent rules
+7. `backend/app/core/` — gemini wrapper, timeline, prompts
+8. `desktop/src/stores/editor-store.ts` — frontend state shape
+9. `infra/k8s/` — cluster manifests
 
 ---
 

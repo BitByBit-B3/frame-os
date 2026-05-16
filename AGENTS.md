@@ -20,6 +20,7 @@ read in this order. they're load-bearing.
 2. **`docs/DESIGN.md`** — the spec. architecture, feature tiers, auto-edit pipeline, demo script, 20-hr timebox. canonical source for "what we're building".
 3. **`docs/NOT-DOING.md`** — explicit cuts. if you're tempted to add something, check here first. if your idea is in this file, don't build it without asking the human.
 4. **`docs/PLAN.md`** — hour-by-hour implementation tasks (generated after design sign-off). this is the to-do list.
+5. **`docs/PRODUCT-DESIGN.md`** — UI / UX brief. design language, visual identity, component inventory, interaction patterns. read this if you're touching the frontend or generating mockups. structured so it can be pasted into claude.ai/design / v0 / figma make / lovable directly.
 
 ---
 

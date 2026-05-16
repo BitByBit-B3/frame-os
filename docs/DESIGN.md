@@ -519,9 +519,13 @@ sequenceDiagram
 ```
 frameos/
 ├── README.md                       (your vision — keep adding to it)
-├── NOT-DOING.md                    (cuts)
-├── DESIGN.md                       (this file)
-├── PLAN.md                         (generated next — hour-by-hour tasks)
+├── AGENTS.md                       (universal AI-agent rules — google style guides etc.)
+├── CLAUDE.md                       (claude-specific addendum — skills, subagents)
+├── docs/
+│   ├── DESIGN.md                   (engineering / architecture — this file)
+│   ├── NOT-DOING.md                (cuts — features we're NOT building this hackathon)
+│   ├── PLAN.md                     (generated next — hour-by-hour tasks)
+│   └── PRODUCT-DESIGN.md           (UI/UX brief — pastable into claude.ai/design)
 ├── desktop/                        Tauri 2 app
 │   ├── src-tauri/
 │   │   ├── src/
