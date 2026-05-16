@@ -111,6 +111,20 @@ export function ChatPanel() {
     }
   }
 
+  function stripModelToolCallNoise(text: string): string {
+    const trimmed = text.trim();
+    const looksLikeToolCall =
+      /^\{\s*"name"\s*:\s*("[^"]*"|null)\s*,\s*"parameters"\s*:\s*\{[^}]*\}\s*\}\s*$/i.test(
+        trimmed,
+      ) ||
+      /^\{\s*"function"\s*:/i.test(trimmed) ||
+      /^\{\s*"tool_call"/i.test(trimmed);
+    if (looksLikeToolCall) {
+      return "(model attempted a tool call but produced empty arguments — try a more specific prompt like 'trim c0 to 2-6s')";
+    }
+    return text;
+  }
+
   async function runAutoEditInline(goal: string): Promise<boolean> {
     if (!activeAssetId) return false;
     setMessages((m) => [
@@ -209,9 +223,12 @@ export function ChatPanel() {
         if (chunk.provider) provider = chunk.provider;
         if (chunk.delta) {
           acc += chunk.delta;
+          const cleaned = stripModelToolCallNoise(acc);
           setMessages((m) =>
             m.map((msg) =>
-              msg.id === assistantId ? { ...msg, text: acc, provider } : msg,
+              msg.id === assistantId
+                ? { ...msg, text: cleaned, provider }
+                : msg,
             ),
           );
         }
