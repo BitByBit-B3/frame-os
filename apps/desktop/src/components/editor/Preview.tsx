@@ -73,12 +73,21 @@ export function Preview() {
 
   useEffect(() => {
     if (!activeAssetId) return;
-    if (timeline) {
+
+    const timelineMatchesAsset = timeline?.tracks?.some((t) =>
+      (t.clips ?? []).some((c) => c.source === activeAssetId),
+    );
+    if (timelineMatchesAsset) {
       lastBuiltForRef.current = activeAssetId;
       return;
     }
+
     if (autoBuilding) return;
     if (lastBuiltForRef.current === activeAssetId) return;
+
+    if (timeline) {
+      setTimeline(null);
+    }
 
     lastBuiltForRef.current = activeAssetId;
     setBuildError(null);
