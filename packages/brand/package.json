@@ -13,8 +13,8 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@remotion/google-fonts": "4.0.236",
-    "remotion": "4.0.236"
+    "@remotion/google-fonts": "4.0.462",
+    "remotion": "4.0.462"
   },
   "devDependencies": {
     "@types/react": "18.3.12",

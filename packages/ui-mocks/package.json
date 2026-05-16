@@ -1,0 +1,28 @@
+{
+  "name": "@frameos/ui-mocks",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": { ".": "./src/index.ts" },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@frameos/brand": "workspace:*",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.462",
+    "@remotion/media": "4.0.462"
+  },
+  "devDependencies": {
+    "@testing-library/react": "16.0.1",
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "happy-dom": "15.7.4",
+    "typescript": "5.6.3",
+    "vitest": "2.1.4"
+  }
+}
