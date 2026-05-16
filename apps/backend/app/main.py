@@ -5,7 +5,7 @@ import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import health, providers
+from app.api import analysis, assets, auto_edit, chat, health, providers
 from app.core.settings import settings
 
 log = structlog.get_logger()
@@ -34,6 +34,10 @@ app.add_middleware(
 
 app.include_router(health.router)
 app.include_router(providers.router)
+app.include_router(assets.router)
+app.include_router(analysis.router)
+app.include_router(auto_edit.router)
+app.include_router(chat.router)
 
 
 @app.get("/")
