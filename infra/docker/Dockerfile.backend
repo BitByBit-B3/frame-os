@@ -24,7 +24,8 @@ RUN uv pip install --system --no-cache-dir -e . --no-deps \
       "python-multipart>=0.0.20" \
       "qdrant-client>=1.13.0" \
       "ollama>=0.4.4" \
-      "ffmpeg-python>=0.2.0"
+      "ffmpeg-python>=0.2.0" \
+      "faster-whisper>=1.0.3"
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \

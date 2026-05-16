@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${GEMINI_API_KEY:?GEMINI_API_KEY must be set in the shell env}"
+: "${GEMINI_API_KEY:=}"
 : "${GROQ_API_KEY:=}"
 : "${PEXELS_API_KEY:=}"
+
+if [ -z "$GEMINI_API_KEY" ]; then
+  echo "note: GEMINI_API_KEY empty; backend will use stub fallback for auto-edit"
+fi
 
 echo "refreshing 'api-keys' secret in namespace 'frameos'..."
 kubectl -n frameos delete secret api-keys --ignore-not-found

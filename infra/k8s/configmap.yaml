@@ -16,3 +16,6 @@ data:
   OLLAMA_EMBED_MODEL: "nomic-embed-text"
   OLLAMA_MULTIMODAL_MODEL: "moondream"
   DEFAULT_LLM_PROVIDER: "gemini"
+  WHISPER_MODEL: "base.en"
+  WHISPER_DEVICE: "cpu"
+  WHISPER_COMPUTE_TYPE: "int8"
