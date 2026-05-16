@@ -10,6 +10,7 @@ import {
   WordmarkSmash,
 } from "../beats";
 import { AudioTrack } from "../audioTrack";
+import { WhipPan } from "../primitives";
 import type { HeroVideoProps } from "../schema";
 
 export const HeroVideo: React.FC<HeroVideoProps> = ({ tagline, wordmark }) => {
@@ -36,6 +37,36 @@ export const HeroVideo: React.FC<HeroVideoProps> = ({ tagline, wordmark }) => {
       <Sequence from={870} durationInFrames={30} layout="none">
         <CTAEnd />
       </Sequence>
+      <WhipPan
+        triggerFrame={68}
+        durationFrames={10}
+        direction="right"
+        intensity={140}
+      />
+      <WhipPan
+        triggerFrame={140}
+        durationFrames={10}
+        direction="left"
+        intensity={140}
+      />
+      <WhipPan
+        triggerFrame={716}
+        durationFrames={10}
+        direction="right"
+        intensity={160}
+      />
+      <WhipPan
+        triggerFrame={806}
+        durationFrames={12}
+        direction="up"
+        intensity={180}
+      />
+      <WhipPan
+        triggerFrame={866}
+        durationFrames={10}
+        direction="right"
+        intensity={120}
+      />
       <AudioTrack />
     </AbsoluteFill>
   );

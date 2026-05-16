@@ -1,15 +1,14 @@
 import React from "react";
 import { AbsoluteFill, Sequence } from "remotion";
-import { GrainNoise, ImpactFlash, SmashText } from "../primitives";
+import { GrainNoise, ImpactFlash, SmashText, WhipPan } from "../primitives";
 
 const STATEMENTS = [
-  { text: "6 hours.", color: "rgba(255,255,255,0.95)" },
-  { text: "47 clips.", color: "rgba(255,255,255,0.95)" },
+  { text: "6 hours.", color: "rgba(255,255,255,0.98)" },
+  { text: "47 clips.", color: "rgba(255,255,255,0.98)" },
   { text: "one prompt.", color: "rgba(167,139,250,1)" },
 ];
 
-const STATEMENT_FRAMES = 22;
-const HOLD_FRAMES = 2;
+const SLOT = 32;
 
 export const HookSequence: React.FC = () => {
   return (
@@ -19,30 +18,44 @@ export const HookSequence: React.FC = () => {
           position: "absolute",
           inset: 0,
           background:
-            "radial-gradient(ellipse 80% 60% at 50% 50%, rgba(30,16,50,0.35) 0%, transparent 70%)",
+            "radial-gradient(ellipse 80% 60% at 50% 50%, rgba(40,20,70,0.35) 0%, transparent 70%)",
         }}
       />
       {STATEMENTS.map((s, i) => {
-        const start = i * (STATEMENT_FRAMES + HOLD_FRAMES);
+        const start = i * SLOT;
         return (
           <React.Fragment key={i}>
-            <Sequence from={start} durationInFrames={STATEMENT_FRAMES}>
+            <Sequence from={start} durationInFrames={SLOT}>
               <SmashText
                 text={s.text}
                 startFrame={0}
-                fontSize={260}
+                fontSize={i === 2 ? 240 : 270}
                 fontWeight={900}
                 letterSpacing="-0.055em"
                 color={s.color}
-                uppercase={false}
+                accentColor={
+                  i === 2 ? "rgba(244,114,182,1)" : "rgba(167,139,250,1)"
+                }
               />
             </Sequence>
-            <Sequence
-              from={start + STATEMENT_FRAMES - 1}
-              durationInFrames={HOLD_FRAMES + 1}
-            >
-              <ImpactFlash startFrame={0} durationFrames={3} peakAlpha={0.85} />
+            <Sequence from={start} durationInFrames={SLOT}>
+              <ImpactFlash
+                startFrame={0}
+                durationFrames={9}
+                peakAlpha={0.6}
+                decay={3.4}
+              />
             </Sequence>
+            {i < STATEMENTS.length - 1 && (
+              <Sequence from={start + SLOT - 6} durationInFrames={10}>
+                <WhipPan
+                  triggerFrame={0}
+                  durationFrames={9}
+                  direction="right"
+                  intensity={90}
+                />
+              </Sequence>
+            )}
           </React.Fragment>
         );
       })}

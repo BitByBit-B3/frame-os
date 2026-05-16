@@ -1,5 +1,5 @@
 import React from "react";
-import { interpolate, useCurrentFrame, Easing } from "remotion";
+import { spring, useCurrentFrame, useVideoConfig } from "remotion";
 
 interface SmashTextProps {
   text: string;
@@ -23,29 +23,28 @@ export const SmashText: React.FC<SmashTextProps> = ({
   fontWeight = 900,
   color = "rgba(248,248,250,1)",
   accentColor = "rgba(167,139,250,1)",
-  uppercase = true,
+  uppercase = false,
   align = "center",
 }) => {
   const frame = useCurrentFrame();
-  const local = frame - startFrame;
+  const { fps } = useVideoConfig();
+  const local = Math.max(0, frame - startFrame);
 
-  const scale = interpolate(local, [0, 4, 8], [1.45, 0.94, 1.0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-    easing: Easing.bezier(0.16, 1, 0.3, 1),
+  const spr = spring({
+    frame: local,
+    fps,
+    config: { damping: 11, stiffness: 220, mass: 0.55 },
   });
-  const opacity = interpolate(local, [0, 4], [0, 1], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  const aberration = interpolate(local, [0, 6, 14], [16, 4, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  const shakeX = interpolate(local, [0, 8], [12, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
+
+  const baseScale = 0.78 + (1.0 - 0.78) * spr;
+  const breath = 1 + Math.sin(local / 24) * 0.004;
+  const scale = baseScale * breath;
+  const dropIn = (1 - spr) * 18;
+
+  const motionBlur = Math.max(0, 24 - local * 2.4);
+
+  const aberration = 26 * Math.exp(-local / 7);
+  const opacity = Math.min(1, local / 1.8);
 
   return (
     <div
@@ -74,12 +73,14 @@ export const SmashText: React.FC<SmashTextProps> = ({
           lineHeight: 0.9,
           textTransform: uppercase ? "uppercase" : "none",
           color,
-          transform: `scale(${scale}) translateX(${shakeX}px)`,
+          transform: `translate3d(0, ${dropIn}px, 0) scale(${scale})`,
+          filter: motionBlur > 0.4 ? `blur(${motionBlur}px)` : "none",
           textShadow: `
             ${aberration}px 0 0 ${accentColor},
             ${-aberration}px 0 0 rgba(56,189,248,0.85),
-            0 0 60px rgba(167,139,250,${0.25 + opacity * 0.25})
+            0 0 ${72 + aberration * 4}px rgba(167,139,250,${0.25 + opacity * 0.35})
           `,
+          willChange: "transform, filter",
         }}
       >
         {text}

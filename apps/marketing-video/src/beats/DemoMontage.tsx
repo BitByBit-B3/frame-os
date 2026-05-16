@@ -2,8 +2,9 @@ import React from "react";
 import {
   AbsoluteFill,
   interpolate,
-  random,
+  spring,
   useCurrentFrame,
+  useVideoConfig,
   Easing,
 } from "remotion";
 import { COLORS, TYPE } from "@frameos/brand";
@@ -13,6 +14,7 @@ import {
   ImpactFlash,
   IntelligenceBackdrop,
   MouseCursor,
+  WhipPan,
 } from "../primitives";
 
 const BEAT = 108;
@@ -30,31 +32,35 @@ const PromptOverlay: React.FC<{ text: string; localFrame: number }> = ({
   localFrame,
 }) => {
   const t = localFrame;
-  if (t < 0 || t > 28) return null;
-  const scale = interpolate(t, [0, 4, 12], [1.5, 0.94, 1.0], {
+  const { fps } = useVideoConfig();
+  if (t < 0 || t > 30) return null;
+  const spr = spring({
+    frame: t,
+    fps,
+    config: { damping: 10, stiffness: 220, mass: 0.55 },
+  });
+  const scale = 0.82 + (1.0 - 0.82) * spr;
+  const lift = (1 - spr) * 18;
+  const motionBlur = Math.max(0, 22 - t * 2.5);
+  const opacity = interpolate(t, [0, 3, 22, 30], [0, 1, 1, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
-    easing: Easing.bezier(0.16, 1, 0.3, 1),
+    easing: Easing.bezier(0.4, 0, 0.6, 1),
   });
-  const opacity = interpolate(t, [0, 4, 22, 28], [0, 1, 1, 0], {
+  const dimOpacity = interpolate(t, [0, 3, 22, 30], [0, 1, 1, 0], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
   });
-  const ab = interpolate(t, [0, 6, 16], [18, 4, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
+  const ab = 22 * Math.exp(-t / 7);
   return (
     <>
       <div
         style={{
           position: "absolute",
           inset: 0,
-          background: "rgba(0,0,0,0.55)",
-          opacity: interpolate(t, [0, 4, 22, 28], [0, 1, 1, 0], {
-            extrapolateLeft: "clamp",
-            extrapolateRight: "clamp",
-          }),
+          background: "rgba(0,0,0,0.6)",
+          backdropFilter: "blur(6px)",
+          opacity: dimOpacity,
           zIndex: 20,
         }}
       />
@@ -72,20 +78,22 @@ const PromptOverlay: React.FC<{ text: string; localFrame: number }> = ({
         <div
           style={{
             fontFamily: TYPE.display.family,
-            fontSize: 130,
+            fontSize: 140,
             fontWeight: 900,
-            letterSpacing: "-0.04em",
+            letterSpacing: "-0.045em",
             lineHeight: 1,
             color: "rgba(255,255,255,0.98)",
-            transform: `scale(${scale})`,
+            transform: `translate3d(0, ${lift}px, 0) scale(${scale})`,
+            filter: motionBlur > 0.4 ? `blur(${motionBlur}px)` : "none",
             padding: "0 80px",
             textAlign: "center",
             textShadow: `
               ${ab}px 0 0 ${COLORS.accent},
               ${-ab}px 0 0 rgba(56,189,248,0.85),
-              0 0 60px rgba(167,139,250,0.4)
+              0 0 ${60 + ab * 4}px rgba(167,139,250,0.45)
             `,
             maxWidth: "85%",
+            willChange: "transform, filter",
           }}
         >
           "{text}"
@@ -642,6 +650,8 @@ export const DemoMontage: React.FC = () => {
   const beat = Math.min(4, Math.floor(frame / BEAT));
   const localFrame = frame % BEAT;
   const prompt = PROMPTS[beat]!;
+  const promptImpactFrame = beat * BEAT + 2;
+  const actionImpactFrame = beat * BEAT + 28;
 
   return (
     <AbsoluteFill style={{ background: "#04050a" }}>
@@ -649,7 +659,27 @@ export const DemoMontage: React.FC = () => {
       <BeatView beat={beat} localFrame={localFrame} />
       <PromptOverlay text={prompt.text} localFrame={localFrame} />
       <ResultLabel text={prompt.label} localFrame={localFrame} />
-      <ImpactFlash startFrame={localFrame === 28 ? 0 : -100} durationFrames={3} peakAlpha={0.5} />
+      <ImpactFlash
+        startFrame={promptImpactFrame}
+        durationFrames={9}
+        peakAlpha={0.6}
+        decay={3.4}
+      />
+      <ImpactFlash
+        startFrame={actionImpactFrame}
+        durationFrames={8}
+        peakAlpha={0.5}
+        decay={3.5}
+      />
+      {[1, 2, 3, 4].map((b) => (
+        <WhipPan
+          key={b}
+          triggerFrame={b * BEAT - 4}
+          durationFrames={8}
+          direction={b % 2 === 0 ? "right" : "left"}
+          intensity={110}
+        />
+      ))}
       <GrainNoise opacity={0.05} />
     </AbsoluteFill>
   );

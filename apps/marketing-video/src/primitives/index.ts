@@ -24,3 +24,5 @@ export { ImpactFlash } from "./ImpactFlash";
 export { ScreenShake } from "./ScreenShake";
 export { GrainNoise } from "./GrainNoise";
 export { MouseCursor } from "./MouseCursor";
+export { WhipPan } from "./WhipPan";
+export { HoldBreath } from "./HoldBreath";
