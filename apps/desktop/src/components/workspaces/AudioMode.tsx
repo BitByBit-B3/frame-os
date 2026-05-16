@@ -35,8 +35,6 @@ interface MixerChannelData {
   id: string;
   name: string;
   kind: ChannelKind;
-  level: number;
-  peak: number;
   vol: number;
   pan: number;
   ducked?: boolean;
@@ -81,8 +79,6 @@ function buildChannelsFromTimeline(
         id: `audio-${audioIdx}`,
         name: `A${audioIdx} - Dialogue`,
         kind: "speech",
-        level: 0.6,
-        peak: 0.75,
         vol: 0,
         pan: 0,
       });
@@ -92,8 +88,6 @@ function buildChannelsFromTimeline(
         id: "music",
         name: "Music",
         kind: "music",
-        level: 0.4,
-        peak: 0.55,
         vol: -8,
         pan: 0,
         ducked: true,
@@ -105,8 +99,6 @@ function buildChannelsFromTimeline(
       id: "master",
       name: "Master",
       kind: "master",
-      level: 0.75,
-      peak: 0.9,
       vol: 0,
       pan: 0,
       master: true,
@@ -162,7 +154,9 @@ export function AudioMode() {
     return assets.find((a) => a.id === activeClip.source) ?? null;
   }, [activeClip, assets]);
 
-  const programUrl = programAsset?.signedUrl ?? "";
+  const programUrl = programAsset
+    ? `${apiClient.baseUrl}/assets/${encodeURIComponent(programAsset.id)}/stream`
+    : "";
   const programSeek = useMemo(() => {
     if (!activeClip) return playhead;
     if (
@@ -176,6 +170,55 @@ export function AudioMode() {
 
   const programRef = useRef<HTMLVideoElement | null>(null);
   const auditionRef = useRef<HTMLAudioElement | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const analyserRef = useRef<AnalyserNode | null>(null);
+  const programSrcRef = useRef<MediaElementAudioSourceNode | null>(null);
+  const auditionSrcRef = useRef<MediaElementAudioSourceNode | null>(null);
+  const [meterLevel, setMeterLevel] = useState(0);
+  const [meterPeak, setMeterPeak] = useState(0);
+
+  const ensureAudioGraph = () => {
+    if (typeof window === "undefined") return;
+    const AudioCtor = window.AudioContext ?? (window as unknown as {
+      webkitAudioContext?: typeof AudioContext;
+    }).webkitAudioContext;
+    if (!AudioCtor) return;
+    if (!audioCtxRef.current) {
+      audioCtxRef.current = new AudioCtor();
+    }
+    const ctx = audioCtxRef.current;
+    if (!ctx) return;
+    if (!analyserRef.current) {
+      const a = ctx.createAnalyser();
+      a.fftSize = 512;
+      a.smoothingTimeConstant = 0.6;
+      a.connect(ctx.destination);
+      analyserRef.current = a;
+    }
+    const v = programRef.current;
+    if (v && !programSrcRef.current && analyserRef.current) {
+      try {
+        const src = ctx.createMediaElementSource(v);
+        src.connect(analyserRef.current);
+        programSrcRef.current = src;
+      } catch {
+        void 0;
+      }
+    }
+    const a = auditionRef.current;
+    if (a && !auditionSrcRef.current && analyserRef.current) {
+      try {
+        const src = ctx.createMediaElementSource(a);
+        src.connect(analyserRef.current);
+        auditionSrcRef.current = src;
+      } catch {
+        void 0;
+      }
+    }
+    if (ctx.state === "suspended") {
+      ctx.resume().catch(() => void 0);
+    }
+  };
 
   useEffect(() => {
     const v = programRef.current;
@@ -193,12 +236,44 @@ export function AudioMode() {
     const v = programRef.current;
     if (!v) return;
     if (isPlaying) {
+      ensureAudioGraph();
       const p = v.play();
       if (p && typeof p.catch === "function") p.catch(() => void 0);
     } else {
       v.pause();
     }
   }, [isPlaying, programUrl]);
+
+  useEffect(() => {
+    const anyPlaying = isPlaying || auditioningId != null;
+    if (!anyPlaying) {
+      setMeterLevel(0);
+      setMeterPeak((p) => p * 0.5);
+      return;
+    }
+    ensureAudioGraph();
+    const analyser = analyserRef.current;
+    if (!analyser) return;
+    const buf = new Uint8Array(analyser.fftSize);
+    let peakAcc = 0;
+    let raf = 0;
+    const tick = () => {
+      analyser.getByteTimeDomainData(buf);
+      let sumSq = 0;
+      for (let i = 0; i < buf.length; i += 1) {
+        const sample = ((buf[i] ?? 128) - 128) / 128;
+        sumSq += sample * sample;
+      }
+      const rms = Math.sqrt(sumSq / buf.length);
+      const level = Math.min(1, rms * 2.6);
+      peakAcc = Math.max(level, peakAcc * 0.96);
+      setMeterLevel(level);
+      setMeterPeak(peakAcc);
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [isPlaying, auditioningId]);
 
   useEffect(() => {
     if (!auditioningId) {
@@ -209,10 +284,12 @@ export function AudioMode() {
     const a = auditionRef.current;
     const asset = assets.find((x) => x.id === auditioningId);
     if (!a || !asset) return;
-    if (a.src !== asset.signedUrl) {
-      a.src = asset.signedUrl;
+    const streamUrl = `${apiClient.baseUrl}/assets/${encodeURIComponent(asset.id)}/stream`;
+    if (a.src !== streamUrl) {
+      a.src = streamUrl;
     }
     a.currentTime = 0;
+    ensureAudioGraph();
     const p = a.play();
     if (p && typeof p.catch === "function") p.catch(() => void 0);
   }, [auditioningId, assets, setPlaying]);
@@ -262,9 +339,11 @@ export function AudioMode() {
       <video
         ref={programRef}
         src={programUrl}
+        crossOrigin="anonymous"
         playsInline
         preload="auto"
         style={{ position: "absolute", width: 1, height: 1, opacity: 0, pointerEvents: "none" }}
+        onLoadedMetadata={() => ensureAudioGraph()}
         onTimeUpdate={(e) => {
           if (!isPlaying || !activeClip) return;
           const next = activeClip.start + (e.currentTarget.currentTime - activeClip.in);
@@ -275,7 +354,9 @@ export function AudioMode() {
       />
       <audio
         ref={auditionRef}
+        crossOrigin="anonymous"
         preload="auto"
+        onLoadedMetadata={() => ensureAudioGraph()}
         onEnded={() => setAuditioningId(null)}
         onError={() => setAuditioningId(null)}
         style={{ display: "none" }}
@@ -386,9 +467,24 @@ export function AudioMode() {
               background: "var(--hairline)",
             }}
           >
-            {channels.map((ch) => (
-              <MixerChannel key={ch.id} channel={ch} />
-            ))}
+            {channels.map((ch) => {
+              const scale =
+                ch.master
+                  ? 1
+                  : ch.kind === "music"
+                    ? 0.85
+                    : ch.kind === "speech"
+                      ? 0.95
+                      : 0.85;
+              return (
+                <MixerChannel
+                  key={ch.id}
+                  channel={ch}
+                  level={Math.min(1, meterLevel * scale)}
+                  peak={Math.min(1, meterPeak * scale)}
+                />
+              );
+            })}
           </div>
         )}
       </div>
@@ -477,7 +573,15 @@ function MusicRow({
   );
 }
 
-function MixerChannel({ channel }: { channel: MixerChannelData }) {
+function MixerChannel({
+  channel,
+  level,
+  peak,
+}: {
+  channel: MixerChannelData;
+  level: number;
+  peak: number;
+}) {
   return (
     <div className="flex min-w-0 flex-col gap-2 bg-panel px-2.5 py-3">
       <div
@@ -495,9 +599,9 @@ function MixerChannel({ channel }: { channel: MixerChannelData }) {
 
       <div className="flex flex-1 justify-center gap-2 py-1.5" style={{ minHeight: 0 }}>
         <Fader value={channel.vol} />
-        <AudioMeter level={channel.level} peak={channel.peak} height="100%" />
+        <AudioMeter level={level} peak={peak} height="100%" />
         {(channel.kind === "music" || channel.master) && (
-          <AudioMeter level={channel.level * 0.95} peak={channel.peak} height="100%" />
+          <AudioMeter level={level * 0.95} peak={peak} height="100%" />
         )}
       </div>
 
