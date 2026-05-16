@@ -83,6 +83,18 @@
 **what to say:**
 > now chat. this isn't just q-and-a, it's tool calls — gemini decides what to do, the backend mutates the timeline, the frontend re-renders. so if i say "add a caption at five seconds that says the magic" — it calls the add_caption tool, the timeline updates server-side, and remotion re-renders the preview. real mutations on a real timeline. that's the chat-iterate-on-a-real-timeline lane nobody else owns.
 
+### step 5.5 — flip on crew mode (the bonus reveal)
+
+**what to do:**
+- click the **Crew** button in the chat header (left of where the auto-edit button used to be) — it lights up violet
+- type: `trim the boring intro and add three captions on the action beats`
+- hit send
+- watch THREE agent cards stream in sequence — planner (brain icon) decomposes the goal, editor (scissors) executes timeline mutations, captioner (type icon) writes the lines
+- each card streams its own thinking deltas live, then collapses to a summary when done
+
+**what to say:**
+> and one more thing — there's a crew mode. flip this on and instead of one chat agent, you get a multi-agent pipeline. a planner reasons about your goal, decomposes it into sub-steps, then dispatches to specialists — an editor agent for timeline mutations, a captioner agent for copy. each one streams its own thinking in real time. it's the same tool-call backend underneath, just orchestrated. that's the agentic angle without dragging in a heavy framework like crewai — pure gemini all the way down.
+
 ### step 6 — toggle the LLM provider (optional but sells the architecture)
 
 **what to do:**
@@ -120,13 +132,11 @@ if you only have time for one wow, do **step 4 (semantic search "dragon flying")
 
 ## 4. do NOT click these (known half-baked)
 
-- **Auto-Edit button** in the chat panel header — the modal still works but it's the OLD entry point from before the upload-time pipeline. clicking it re-runs the timeline build which is wasteful and confusing on camera. the pipeline already ran on upload, do not retrigger.
-- **Auto-Edit modal preset chips** — same reason. ignore the whole modal.
-- **the auto-edit slash command in chat (`/auto-edit`)** — same story, redundant with upload pipeline. just use natural language prompts.
 - **dropping a clip larger than ~50MB** — the gemini file api upload + multimodal pass starts getting slow + cost spikes. stick to the bundled samples or anything under ~60s.
 - **dropping a file that isn't a video** — dropzone accepts `video/*` but if the user finder-drags a `.mov` with weird codec, the ffmpeg frame extraction can hang. stick to `.mp4` h.264 on the demo.
 - **refreshing the asset URLs mid-pipeline** — the little refresh icon top-right of assets panel. it works but it's noisy on camera. only use if a signed url 403s.
 - **toggling the LLM mid-tool-call** — finish whatever chat turn is in flight first or the response will land in the wrong provider's transport.
+- **toggling crew mode mid-stream** — same reason. wait for the current crew run to fully finish (all agent cards collapsed) before flipping the button or you get a half-orphaned card.
 
 ---
 

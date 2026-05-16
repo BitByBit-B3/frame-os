@@ -1,6 +1,5 @@
 import { useState } from "react";
 import {
-  Sparkles,
   Send,
   Loader2,
   Wrench,
@@ -11,7 +10,6 @@ import {
 } from "lucide-react";
 import { apiClient, type ToolCallEvent } from "@/lib/api";
 import { useEditorStore } from "@/stores/editor-store";
-import { AutoEditModal } from "./AutoEditModal";
 import type { Timeline } from "@/types/timeline";
 import type { CrewRoleName } from "@/types/crew";
 
@@ -63,7 +61,6 @@ export function ChatPanel() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
-  const [autoEditOpen, setAutoEditOpen] = useState(false);
   const [agenticMode, setAgenticMode] = useState(false);
 
   const timeline = useEditorStore((s) => s.timeline);
@@ -444,8 +441,7 @@ export function ChatPanel() {
     : 'try: "trim clip c0 to 2-6s" or "delete clip c1"';
 
   return (
-    <>
-      <div className="flex h-full flex-col">
+    <div className="flex h-full flex-col">
         <div className="flex h-12 shrink-0 items-center justify-between border-b border-outline-variant px-3">
           <h2 className="text-xs font-medium uppercase tracking-wide text-on-surface-variant">
             Chat
@@ -468,14 +464,6 @@ export function ChatPanel() {
             >
               <Users className="size-3" />
               Crew
-            </button>
-            <button
-              type="button"
-              onClick={() => setAutoEditOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-sm bg-primary px-3 py-1 text-xs font-semibold text-on-primary transition-colors duration-short4 ease-emphasized hover:bg-primary/90"
-            >
-              <Sparkles className="size-3" />
-              Auto-Edit
             </button>
           </div>
         </div>
@@ -601,9 +589,6 @@ export function ChatPanel() {
             )}
           </button>
         </div>
-      </div>
-
-      <AutoEditModal open={autoEditOpen} onClose={() => setAutoEditOpen(false)} />
-    </>
+    </div>
   );
 }
