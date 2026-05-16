@@ -55,16 +55,16 @@ async def search(request: SearchRequest) -> SearchResponse:
             ]
         )
 
-    results = await qdrant.search(
+    response = await qdrant.query_points(
         collection_name="frameos",
-        query_vector=vector,
+        query=vector,
         query_filter=query_filter,
         limit=max(1, min(50, request.limit)),
         with_payload=True,
     )
 
     hits: list[SearchHit] = []
-    for r in results:
+    for r in response.points:
         payload = r.payload or {}
         hits.append(
             SearchHit(

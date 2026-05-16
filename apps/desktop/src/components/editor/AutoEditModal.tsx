@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Loader2, Sparkles, X } from "lucide-react";
+import { CircleCheck, Loader2, Sparkles, X } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import { useEditorStore } from "@/stores/editor-store";
 import { cn } from "@/lib/utils";
+import type { Timeline } from "@/types/timeline";
 
 interface AutoEditModalProps {
   open: boolean;
@@ -23,6 +24,7 @@ export function AutoEditModal({ open, onClose }: AutoEditModalProps) {
   const setAutoEditing = useEditorStore((s) => s.setAutoEditing);
   const [goal, setGoal] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
 
   if (!open) return null;
 
@@ -37,11 +39,22 @@ export function AutoEditModal({ open, onClose }: AutoEditModalProps) {
       return;
     }
     setError(null);
+    setSuccess(null);
     setAutoEditing(true);
     try {
       const response = await apiClient.autoEdit(activeAssetId, text);
-      setTimeline(response.timeline as never);
-      onClose();
+      const timeline = response.timeline as unknown as Timeline;
+      setTimeline(timeline);
+      const trackCount = timeline.tracks?.length ?? 0;
+      const clipCount =
+        timeline.tracks?.reduce((n, t) => n + (t.clips?.length ?? 0), 0) ?? 0;
+      setSuccess(
+        `timeline ready: ${timeline.duration.toFixed(1)}s, ${trackCount} tracks, ${clipCount} clips${response.stubbed ? " (stub mode)" : ""}`,
+      );
+      window.setTimeout(() => {
+        setSuccess(null);
+        onClose();
+      }, 1500);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -74,7 +87,8 @@ export function AutoEditModal({ open, onClose }: AutoEditModalProps) {
         </div>
 
         <p className="mt-2 text-xs text-on-surface-variant">
-          tell FrameOS what you want and it builds an editable timeline.
+          tell FrameOS what you want and it builds an editable timeline. large
+          files take 30-60s.
         </p>
 
         <textarea
@@ -104,6 +118,13 @@ export function AutoEditModal({ open, onClose }: AutoEditModalProps) {
           </p>
         )}
 
+        {success && (
+          <p className="mt-3 inline-flex items-center gap-1.5 rounded-sm bg-accent-strong/20 px-3 py-2 text-xs text-on-surface">
+            <CircleCheck className="size-3 text-accent-strong" />
+            {success}
+          </p>
+        )}
+
         <div className="mt-5 flex justify-end gap-2">
           <button
             type="button"
@@ -121,7 +142,7 @@ export function AutoEditModal({ open, onClose }: AutoEditModalProps) {
             )}
           >
             {isAutoEditing && <Loader2 className="size-3 animate-spin" />}
-            {isAutoEditing ? "running" : "Run Auto-Edit"}
+            {isAutoEditing ? "running..." : "Run Auto-Edit"}
           </button>
         </div>
       </div>
