@@ -87,8 +87,10 @@ export function ColorMode() {
   const timeline = useEditorStore((s) => s.timeline);
   const selectedClipId = useEditorStore((s) => s.selectedClipId);
   const updateClipColor = useEditorStore((s) => s.updateClipColor);
+  const applyColorPatchToAllClips = useEditorStore((s) => s.applyColorPatchToAllClips);
   const applyLutToAllClips = useEditorStore((s) => s.applyLutToAllClips);
   const applyLutToClip = useEditorStore((s) => s.applyLutToClip);
+  const selectClip = useEditorStore((s) => s.selectClip);
   const assets = useEditorStore((s) => s.assets);
   const activeAssetId = useEditorStore((s) => s.activeAssetId);
   const playhead = useEditorStore((s) => s.playhead);
@@ -102,11 +104,29 @@ export function ColorMode() {
     return null;
   }, [selectedClipId, timeline]);
 
-  const activeColor = useMemo(() => clipColorOrDefault(selectedClip), [selectedClip]);
+  const firstClip = useMemo(() => {
+    if (!timeline) return null;
+    for (const track of timeline.tracks) {
+      if (track.kind !== "video") continue;
+      const c = track.clips?.[0];
+      if (c) return c;
+    }
+    return null;
+  }, [timeline]);
+
+  const previewClip = selectedClip ?? firstClip;
+
+  useEffect(() => {
+    if (!selectedClipId && firstClip) {
+      selectClip(firstClip.id);
+    }
+  }, [selectedClipId, firstClip, selectClip]);
+
+  const activeColor = useMemo(() => clipColorOrDefault(previewClip), [previewClip]);
   const activeLut: LutName = activeColor.lut ?? "neutral";
 
   const previewPalette = pickClipPalette(timeline);
-  const parade = useMemo(() => computeParadeFromClip(selectedClip), [selectedClip]);
+  const parade = useMemo(() => computeParadeFromClip(previewClip), [previewClip]);
 
   const visibleLuts = search
     ? LUT_PRESETS.filter((l) => l.name.toLowerCase().includes(search.toLowerCase()))
@@ -126,35 +146,47 @@ export function ColorMode() {
 
   const setSliderValue = useCallback(
     (key: SliderKey, v: number) => {
-      if (!selectedClip) return;
-      updateClipColor(selectedClip.id, { [key]: v } as Partial<ClipColor>);
+      const patch = { [key]: v } as Partial<ClipColor>;
+      if (selectedClip) {
+        updateClipColor(selectedClip.id, patch);
+      } else {
+        applyColorPatchToAllClips(patch);
+      }
     },
-    [selectedClip, updateClipColor],
+    [selectedClip, updateClipColor, applyColorPatchToAllClips],
   );
 
   const setWheelValue = useCallback(
     (key: "lift" | "gamma" | "gain", v: number) => {
-      if (!selectedClip) return;
       const clamped = Math.max(0, Math.min(2, v));
-      updateClipColor(selectedClip.id, { [key]: clamped } as Partial<ClipColor>);
+      const patch = { [key]: clamped } as Partial<ClipColor>;
+      if (selectedClip) {
+        updateClipColor(selectedClip.id, patch);
+      } else {
+        applyColorPatchToAllClips(patch);
+      }
     },
-    [selectedClip, updateClipColor],
+    [selectedClip, updateClipColor, applyColorPatchToAllClips],
   );
 
   const previewFilter = colorToCssFilter(activeColor) || "none";
 
-  const previewAssetId =
-    selectedClip?.source ?? activeAssetId ?? assets[0]?.id ?? null;
-  const previewAsset = assets.find((a) => a.id === previewAssetId) ?? null;
+  const previewAssetId = previewClip?.source ?? activeAssetId ?? assets[0]?.id ?? null;
+  const previewAsset = previewAssetId
+    ? assets.find((a) => a.id === previewAssetId) ?? null
+    : null;
   const previewUrl = previewAsset?.signedUrl ?? "";
 
   const previewSeek = useMemo(() => {
-    if (!selectedClip) return 0;
-    if (playhead >= selectedClip.start && playhead < selectedClip.start + (selectedClip.out - selectedClip.in)) {
-      return selectedClip.in + (playhead - selectedClip.start);
+    if (!previewClip) return 0;
+    if (
+      playhead >= previewClip.start &&
+      playhead < previewClip.start + (previewClip.out - previewClip.in)
+    ) {
+      return previewClip.in + (playhead - previewClip.start);
     }
-    return selectedClip.in;
-  }, [selectedClip, playhead]);
+    return previewClip.in;
+  }, [previewClip, playhead]);
 
   const beforeVideoRef = useRef<HTMLVideoElement | null>(null);
   const afterVideoRef = useRef<HTMLVideoElement | null>(null);
@@ -166,7 +198,7 @@ export function ColorMode() {
         try {
           v.currentTime = previewSeek;
         } catch {
-          // ignore
+          void 0;
         }
       }
     }
@@ -281,7 +313,7 @@ export function ColorMode() {
                       try {
                         e.currentTarget.currentTime = previewSeek;
                       } catch {
-                        // ignore
+                        void 0;
                       }
                     }}
                   />
@@ -365,16 +397,20 @@ export function ColorMode() {
         <div className="flex flex-col gap-1.5">
           <SectionHead>Selection</SectionHead>
           <div className="flex flex-1 items-center gap-2">
-            <div
-              className="flex w-32 flex-col gap-1 rounded-sm bg-panel-2 p-1.5 text-[10px]"
-            >
+            <div className="flex w-32 flex-col gap-1 rounded-sm bg-panel-2 p-1.5 text-[10px]">
               <div className="font-medium text-fg-default">
-                {selectedClip ? selectedClip.source.split("/").pop() : "no clip selected"}
+                {selectedClip
+                  ? selectedClip.source.split("/").pop()
+                  : previewClip
+                    ? "all clips"
+                    : "no clips"}
               </div>
               <div className="font-mono text-[9px] text-fg-muted">
                 {selectedClip
                   ? `${selectedClip.in.toFixed(2)}s -> ${selectedClip.out.toFixed(2)}s`
-                  : "pick a clip on the timeline"}
+                  : previewClip
+                    ? "grading all clips"
+                    : "upload media to begin"}
               </div>
             </div>
           </div>
@@ -384,7 +420,7 @@ export function ColorMode() {
 
         <div className="flex gap-6">
           <ColorWheels
-            disabled={!selectedClip}
+            disabled={!previewClip}
             lift={activeColor.lift}
             gamma={activeColor.gamma}
             gain={activeColor.gain}

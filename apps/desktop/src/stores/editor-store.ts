@@ -214,6 +214,7 @@ interface EditorStore {
     kind: TransitionKind,
   ) => void;
   updateClipColor: (clipId: string, patch: Partial<ClipColor>) => void;
+  applyColorPatchToAllClips: (patch: Partial<ClipColor>) => void;
   applyLutToAllClips: (lut: LutName) => void;
   applyLutToClip: (clipId: string, lut: LutName) => void;
 
@@ -911,6 +912,23 @@ export const useEditorStore = create<EditorStore>()(
                       }
                     : c,
                 ),
+              })),
+            },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
+      applyColorPatchToAllClips: (patch) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          return {
+            timeline: {
+              ...s.timeline,
+              tracks: s.timeline.tracks.map((t) => ({
+                ...t,
+                clips: t.clips?.map((c) => ({
+                  ...c,
+                  color: { ...DEFAULT_CLIP_COLOR, ...(c.color ?? {}), ...patch },
+                })),
               })),
             },
             history: { past: pushPast(s.history.past, s.timeline), future: [] },
