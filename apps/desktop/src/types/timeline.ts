@@ -2,6 +2,10 @@ export interface ClipTransform {
   crop?: "9:16" | "1:1" | "16:9";
   zoom?: number;
   track_face?: boolean;
+  x?: number;
+  y?: number;
+  rotation?: number;
+  opacity?: number;
 }
 
 export type TransitionKind =

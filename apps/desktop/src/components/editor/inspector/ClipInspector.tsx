@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Scissors, Diff, Trash2, Plus, Pin } from "lucide-react";
 import type { Clip, TransitionKind } from "@/types/timeline";
 import { useEditorStore } from "@/stores/editor-store";
@@ -35,29 +35,6 @@ function Row({ label, children }: RowProps) {
   );
 }
 
-interface TransformState {
-  x: number;
-  y: number;
-  scale: number;
-  rotation: number;
-  opacity: number;
-  rate: number;
-  volume: number;
-}
-
-function transformStateForClip(clip: Clip): TransformState {
-  const scale = Math.round((clip.transform.zoom ?? 1) * 100);
-  return {
-    x: 0,
-    y: 0,
-    scale,
-    rotation: 0,
-    opacity: 100,
-    rate: 100,
-    volume: 100,
-  };
-}
-
 export function ClipInspector({ clip }: ClipInspectorProps) {
   const deleteClip = useEditorStore((s) => s.deleteClip);
   const splitClipAtPlayhead = useEditorStore((s) => s.splitClipAtPlayhead);
@@ -71,23 +48,17 @@ export function ClipInspector({ clip }: ClipInspectorProps) {
   const clipOpacityPct = Math.round((clip.opacity ?? 1) * 100);
   const clipSpeedPct = Math.round((clip.speed ?? 1) * 100);
 
+  const tx = clip.transform.x ?? 0;
+  const ty = clip.transform.y ?? 0;
+  const tScale = Math.round((clip.transform.zoom ?? 1) * 100);
+  const tRotation = clip.transform.rotation ?? 0;
+  const tOpacity = Math.round((clip.transform.opacity ?? 1) * 100);
+
   const transitionIn = clip.transition_in ?? "cut";
   const transitionOut = clip.transition_out ?? "cut";
-  const [vals, setVals] = useState<TransformState>(() => transformStateForClip(clip));
   const [reverse, setReverse] = useState(false);
   const [maintainPitch, setMaintainPitch] = useState(true);
-  const [muted, setMuted] = useState(false);
-
-  useEffect(() => {
-    setVals(transformStateForClip(clip));
-  }, [clip.id, clip.transform.zoom]);
-
-  const set = <K extends keyof TransformState>(key: K, v: number) => {
-    setVals((prev) => ({ ...prev, [key]: v }));
-    if (key === "scale") {
-      updateClipTransform(clip.id, { zoom: v / 100 });
-    }
-  };
+  const muted = (clip.volume ?? 1) === 0;
 
   const duration = Math.max(0, clip.out - clip.in);
   const paletteIndex = Math.abs(clip.id.charCodeAt(0) ?? 0) % 12;
@@ -164,31 +135,35 @@ export function ClipInspector({ clip }: ClipInspectorProps) {
       <Section title="Transform">
         <SliderRow
           label="Position X"
-          value={vals.x}
-          onChange={(v) => set("x", v)}
+          value={tx}
+          onChange={(v) => updateClipTransform(clip.id, { x: v })}
           min={-500}
           max={500}
           unit="px"
+          bipolar
         />
         <SliderRow
           label="Position Y"
-          value={vals.y}
-          onChange={(v) => set("y", v)}
+          value={ty}
+          onChange={(v) => updateClipTransform(clip.id, { y: v })}
           min={-500}
           max={500}
           unit="px"
+          bipolar
         />
         <SliderRow
           label="Scale"
-          value={vals.scale}
-          onChange={(v) => set("scale", v)}
+          value={tScale}
+          onChange={(v) =>
+            updateClipTransform(clip.id, { zoom: Math.max(0.1, Math.min(4, v / 100)) })
+          }
           max={400}
           unit="%"
         />
         <SliderRow
           label="Rotation"
-          value={vals.rotation}
-          onChange={(v) => set("rotation", v)}
+          value={tRotation}
+          onChange={(v) => updateClipTransform(clip.id, { rotation: v })}
           min={-180}
           max={180}
           unit="deg"
@@ -196,13 +171,12 @@ export function ClipInspector({ clip }: ClipInspectorProps) {
         />
         <SliderRow
           label="Opacity"
-          value={vals.opacity}
-          onChange={(v) => set("opacity", v)}
+          value={tOpacity}
+          onChange={(v) =>
+            updateClipTransform(clip.id, { opacity: Math.max(0, Math.min(1, v / 100)) })
+          }
           unit="%"
         />
-        <Row label="Anchor">
-          <span className="font-mono text-[10.5px]">960 . 540</span>
-        </Row>
       </Section>
 
       <Section title="Properties">
@@ -285,15 +259,16 @@ export function ClipInspector({ clip }: ClipInspectorProps) {
         </Row>
       </Section>
 
-      <Section title="Speed" defaultOpen={false}>
-        <SliderRow
-          label="Rate"
-          value={vals.rate}
-          onChange={(v) => set("rate", v)}
-          min={25}
-          max={400}
-          unit="%"
-        />
+      <Section title="Audio" defaultOpen={false}>
+        <Row label="Mute">
+          <Switch
+            on={muted}
+            size="sm"
+            onChange={(next) => {
+              updateClipProperties(clip.id, { volume: next ? 0 : 1 });
+            }}
+          />
+        </Row>
         <Row label="Reverse">
           <Switch on={reverse} size="sm" onChange={setReverse} />
         </Row>
@@ -302,39 +277,9 @@ export function ClipInspector({ clip }: ClipInspectorProps) {
         </Row>
       </Section>
 
-      <Section title="Audio" defaultOpen={false}>
-        <SliderRow
-          label="Volume"
-          value={vals.volume}
-          onChange={(v) => set("volume", v)}
-          max={200}
-          unit="%"
-        />
-        <Row label="Mute">
-          <Switch
-            on={muted}
-            size="sm"
-            onChange={(next) => {
-              setMuted(next);
-              updateClipProperties(clip.id, { volume: next ? 0 : 1 });
-            }}
-          />
-        </Row>
-        <button
-          type="button"
-          onClick={() => {
-            updateClipProperties(clip.id, { volume: 0 });
-            setMuted(true);
-          }}
-          className="mt-1 inline-flex h-[18px] items-center rounded-sm px-[5px] text-left text-[10px] text-fg-muted hover:bg-panel-2 hover:text-fg-default"
-        >
-          Detach audio
-        </button>
-      </Section>
-
       <Section title="Effects" defaultOpen={false}>
         <div className="py-1 text-[10.5px] text-fg-muted">
-          Lumetri Color . Crop
+          Drag effects from the Effects panel onto a clip in the timeline.
         </div>
         <button
           type="button"
@@ -346,7 +291,7 @@ export function ClipInspector({ clip }: ClipInspectorProps) {
           className="mt-1 flex h-[18px] w-full items-center justify-center gap-1 rounded-sm bg-panel-2 px-[5px] text-[10px] text-fg-default hover:bg-panel-3 hover:text-fg-strong"
         >
           <Plus className="size-2.5" />
-          Add effect
+          Open Effects panel
         </button>
       </Section>
     </div>
