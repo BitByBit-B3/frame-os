@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: backend-config
+  namespace: frameos
+data:
+  ENV: "dev"
+  PORT: "8080"
+  S3_ENDPOINT_URL: "http://seaweedfs:8333"
+  S3_BUCKET: "frameos"
+  S3_REGION: "us-east-1"

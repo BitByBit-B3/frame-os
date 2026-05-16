@@ -1,0 +1,72 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: seaweedfs
+  namespace: frameos
+  labels:
+    app: seaweedfs
+spec:
+  replicas: 1
+  strategy:
+    # PVC is ReadWriteOnce — only one pod can mount at a time.
+    type: Recreate
+  selector:
+    matchLabels:
+      app: seaweedfs
+  template:
+    metadata:
+      labels:
+        app: seaweedfs
+    spec:
+      containers:
+        - name: seaweedfs
+          image: chrislusf/seaweedfs:3.80
+          imagePullPolicy: IfNotPresent
+          # weed server runs master + volume + filer + s3 all in one process —
+          # perfect for hackathon scale. split into separate deployments for prod.
+          command: ["/usr/bin/weed"]
+          args:
+            - server
+            - -dir=/data
+            - -s3
+            - -s3.config=/etc/seaweedfs/identities.json
+            - -master.volumeSizeLimitMB=1024
+          ports:
+            - name: s3
+              containerPort: 8333
+            - name: filer
+              containerPort: 8888
+            - name: master
+              containerPort: 9333
+            - name: volume
+              containerPort: 8080
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: identities
+              mountPath: /etc/seaweedfs
+              readOnly: true
+          readinessProbe:
+            tcpSocket:
+              port: 8333
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket:
+              port: 8333
+            initialDelaySeconds: 30
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 1000m
+              memory: 1Gi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: seaweedfs-data
+        - name: identities
+          configMap:
+            name: seaweedfs-identities

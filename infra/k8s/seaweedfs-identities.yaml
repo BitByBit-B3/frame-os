@@ -1,0 +1,23 @@
+# SeaweedFS S3 access identities. ConfigMap mounted into the pod so the
+# S3 API can authenticate the backend. Single identity for the hackathon.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: seaweedfs-identities
+  namespace: frameos
+data:
+  identities.json: |
+    {
+      "identities": [
+        {
+          "name": "frameos",
+          "credentials": [
+            {
+              "accessKey": "frameos",
+              "secretKey": "frameoslocalkey"
+            }
+          ],
+          "actions": ["Read", "Write", "List", "Tagging", "Admin"]
+        }
+      ]
+    }

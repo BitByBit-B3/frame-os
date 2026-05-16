@@ -1,0 +1,34 @@
+# skaffold orchestration for FrameOS local dev.
+# `skaffold dev` from this directory will:
+#   1. build the backend image (load directly into kind, no registry push)
+#   2. apply all k8s manifests in dependency order
+#   3. watch backend source for changes and rebuild + redeploy on save.
+
+apiVersion: skaffold/v4beta11
+kind: Config
+metadata:
+  name: frameos
+
+build:
+  artifacts:
+    - image: frameos-backend
+      context: ..
+      docker:
+        dockerfile: infra/docker/Dockerfile.backend
+  local:
+    push: false
+
+deploy:
+  kubectl:
+    defaultNamespace: frameos
+
+manifests:
+  rawYaml:
+    - k8s/namespace.yaml
+    - k8s/configmap.yaml
+    - k8s/seaweedfs-identities.yaml
+    - k8s/seaweedfs-pvc.yaml
+    - k8s/seaweedfs-deployment.yaml
+    - k8s/seaweedfs-service.yaml
+    - k8s/backend-deployment.yaml
+    - k8s/backend-service.yaml

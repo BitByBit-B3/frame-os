@@ -1,0 +1,57 @@
+/*
+ * Material Design 3 tokens — dark theme, violet source.
+ * Single source of truth for design. Swap this file when claude.ai/design lands.
+ */
+
+:root {
+  /* M3 surface (dark) */
+  --surface: 20 19 24;
+  --on-surface: 230 224 233;
+  --surface-variant: 73 69 79;
+  --on-surface-variant: 202 196 208;
+  --surface-container: 33 31 38;
+  --surface-container-high: 43 41 48;
+
+  /* M3 primary (violet source) */
+  --primary: 207 188 255;
+  --on-primary: 55 30 115;
+  --primary-container: 79 55 139;
+  --on-primary-container: 234 221 255;
+
+  /* M3 secondary */
+  --secondary: 204 194 220;
+  --on-secondary: 51 45 65;
+  --secondary-container: 74 68 88;
+  --on-secondary-container: 232 222 248;
+
+  /* M3 tertiary */
+  --tertiary: 239 184 200;
+  --on-tertiary: 73 37 50;
+  --tertiary-container: 99 59 72;
+  --on-tertiary-container: 255 216 228;
+
+  /* M3 error */
+  --error: 242 184 181;
+  --on-error: 96 20 16;
+  --error-container: 140 29 24;
+  --on-error-container: 249 222 220;
+
+  /* M3 outline */
+  --outline: 147 143 153;
+  --outline-variant: 73 69 79;
+
+  /* App accents — heatmap / retention */
+  --accent-strong: 16 185 129;
+  --accent-weak: 245 158 11;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
