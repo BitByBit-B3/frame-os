@@ -537,14 +537,48 @@ export const useEditorStore = create<EditorStore>()(
       updateClipStart: (clipId, start) =>
         set((s) => {
           if (!s.timeline) return s;
-          const clamped = Math.max(0, start);
+          let trackIdx = -1;
+          let target: Clip | null = null;
+          for (let i = 0; i < s.timeline.tracks.length; i++) {
+            const t = s.timeline.tracks[i];
+            if (!t) continue;
+            const found = t.clips?.find((c) => c.id === clipId);
+            if (found) {
+              trackIdx = i;
+              target = found;
+              break;
+            }
+          }
+          if (!target || trackIdx < 0) return s;
+          const dur = Math.max(0, target.out - target.in);
+          let next = Math.max(0, start);
+          const ownerTrack = s.timeline.tracks[trackIdx];
+          const siblings = (ownerTrack?.clips ?? []).filter(
+            (c) => c.id !== clipId,
+          );
+          for (let pass = 0; pass < 6; pass++) {
+            const ns = next;
+            const ne = next + dur;
+            const hit = siblings.find(
+              (o) => ns < o.start + (o.out - o.in) - 1e-6 && ne > o.start + 1e-6,
+            );
+            if (!hit) break;
+            const oEnd = hit.start + (hit.out - hit.in);
+            const dragMid = ns + dur / 2;
+            const hitMid = (hit.start + oEnd) / 2;
+            if (dragMid < hitMid) {
+              next = Math.max(0, hit.start - dur);
+            } else {
+              next = oEnd;
+            }
+          }
           return {
             timeline: {
               ...s.timeline,
               tracks: s.timeline.tracks.map((t) => ({
                 ...t,
                 clips: t.clips?.map((c) =>
-                  c.id === clipId ? { ...c, start: clamped } : c,
+                  c.id === clipId ? { ...c, start: next } : c,
                 ),
               })),
             },
