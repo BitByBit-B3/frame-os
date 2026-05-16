@@ -8,7 +8,7 @@ import {
   Easing,
 } from "remotion";
 import { COLORS, ENTRANCE, TYPE, loadBrandFonts } from "@frameos/brand";
-import { CameraPush, FilmGrain } from "../primitives";
+import { Nebula, ScanLines, SynthGrid, Particles } from "../primitives";
 
 loadBrandFonts();
 
@@ -16,49 +16,170 @@ interface PainSceneProps {
   caption: string;
 }
 
-const ChaosStrips: React.FC = () => {
+const FallingClip: React.FC<{ i: number }> = ({ i }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
-  const stripCount = 40;
+  const sx = random(`fx${i}`);
+  const sz = random(`fz${i}`);
+  const sr = random(`fr${i}`);
+  const sh = random(`fh${i}`);
+  const sdelay = random(`fd${i}`);
+  const startFrame = Math.floor(sdelay * fps * 4);
+  const t = interpolate(frame, [startFrame, startFrame + 36], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+    easing: Easing.bezier(ENTRANCE[0], ENTRANCE[1], ENTRANCE[2], ENTRANCE[3]),
+  });
+  const fallY = interpolate(t, [0, 1], [-220, 0]);
+  const restY = interpolate(
+    frame,
+    [startFrame + 36, startFrame + 200],
+    [0, 12 + sz * 24],
+    { extrapolateLeft: "clamp", extrapolateRight: "clamp" },
+  );
+  const tiltX = (sr - 0.5) * 24;
+  const tiltY = (sh - 0.5) * 36;
+  const z = -100 + sz * 320;
+  const hue = 220 + sh * 40;
+  const w = 280 + (i % 3) * 60;
+  const h = 158 + (i % 3) * 28;
+  return (
+    <div
+      style={{
+        position: "absolute",
+        left: `${sx * 78 + 6}%`,
+        top: `${28 + (i % 4) * 9}%`,
+        width: w,
+        height: h,
+        transform: `translate3d(0, ${fallY + restY}px, ${z}px) rotateX(${tiltX}deg) rotateY(${tiltY}deg)`,
+        transformStyle: "preserve-3d",
+        opacity: t * (0.7 + sh * 0.3),
+        background: `linear-gradient(135deg, hsl(${hue} 60% 28%) 0%, hsl(${(hue + 40) % 360} 50% 14%) 100%)`,
+        border: "1px solid rgba(255,255,255,0.08)",
+        borderRadius: 6,
+        boxShadow: `0 30px 60px -20px rgba(0,0,0,0.8), 0 0 30px rgba(139,92,246,0.08)`,
+      }}
+    >
+      <div
+        style={{
+          position: "absolute",
+          left: 8,
+          bottom: 8,
+          fontFamily: TYPE.mono.family,
+          fontSize: 12,
+          color: "rgba(255,255,255,0.45)",
+          letterSpacing: "0.06em",
+        }}
+      >
+        clip_{String(i + 1).padStart(3, "0")}
+      </div>
+      <div
+        style={{
+          position: "absolute",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: 3,
+          background: `linear-gradient(90deg, transparent, hsl(${hue} 80% 60%), transparent)`,
+          opacity: 0.5,
+        }}
+      />
+    </div>
+  );
+};
+
+const CrashFlash: React.FC = () => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const trig = fps * 6.6;
+  if (frame < trig) return null;
+  const flash = interpolate(frame, [trig, trig + 4, trig + 10], [0, 1, 0.3], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const txt = interpolate(frame, [trig + 4, trig + 16], [0, 1], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
   return (
     <>
-      {Array.from({ length: stripCount }).map((_, i) => {
-        const seedX = random(`x${i}`);
-        const seedY = random(`y${i}`);
-        const seedH = random(`h${i}`);
-        const seedR = random(`r${i}`);
-        const startFrame = Math.floor(seedY * fps * 2);
-        const t = interpolate(frame, [startFrame, startFrame + 20], [0, 1], {
-          extrapolateLeft: "clamp",
-          extrapolateRight: "clamp",
-          easing: Easing.bezier(
-            ENTRANCE[0],
-            ENTRANCE[1],
-            ENTRANCE[2],
-            ENTRANCE[3],
-          ),
-        });
-        const hue = Math.floor(seedH * 360);
-        return (
-          <div
-            key={i}
-            style={{
-              position: "absolute",
-              left: `${seedX * 90}%`,
-              top: `${seedY * 90}%`,
-              width: 200,
-              height: 36,
-              transform: `rotate(${(seedR - 0.5) * 24}deg) translateY(${(1 - t) * 60}px) scale(${0.6 + t * 0.4})`,
-              opacity: t * 0.85,
-              background: `linear-gradient(135deg, hsl(${hue} 35% 22%), hsl(${(hue + 40) % 360} 35% 14%))`,
-              border: "1px solid rgba(255,255,255,0.06)",
-              filter: "saturate(0.4)",
-              borderRadius: 4,
-            }}
-          />
-        );
-      })}
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background:
+            "radial-gradient(ellipse at center, rgba(248,113,113,0.45) 0%, transparent 60%)",
+          opacity: flash,
+          mixBlendMode: "screen",
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          top: "44%",
+          left: 0,
+          right: 0,
+          textAlign: "center",
+          fontFamily: TYPE.mono.family,
+          fontSize: 36,
+          color: "#fda4af",
+          letterSpacing: "0.08em",
+          textShadow:
+            "0 0 12px rgba(248,113,113,0.8), 0 0 28px rgba(248,113,113,0.4)",
+          opacity: txt,
+        }}
+      >
+        Premiere has crashed.
+      </div>
     </>
+  );
+};
+
+const ChromaShake: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+  const start = fps * 4.5;
+  const amount = interpolate(frame, [start, start + 30], [0, 8], {
+    extrapolateLeft: "clamp",
+    extrapolateRight: "clamp",
+  });
+  const dx = (random(`sx${frame}`) - 0.5) * amount;
+  const dy = (random(`sy${frame}`) - 0.5) * amount;
+  const rx = (random(`rx${frame}`) - 0.5) * amount * 0.6;
+  return (
+    <div
+      style={{
+        position: "absolute",
+        inset: 0,
+        transform: `translate3d(${dx}px, ${dy}px, 0)`,
+      }}
+    >
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          transform: `translateX(${rx}px)`,
+          mixBlendMode: "screen",
+          filter: "hue-rotate(0deg) brightness(1)",
+          opacity: amount > 1 ? 0.45 : 0,
+        }}
+      >
+        {children}
+      </div>
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          transform: `translateX(${-rx}px)`,
+          mixBlendMode: "screen",
+          filter: "hue-rotate(180deg)",
+          opacity: amount > 1 ? 0.4 : 0,
+        }}
+      >
+        {children}
+      </div>
+      {children}
+    </div>
   );
 };
 
@@ -67,25 +188,21 @@ const Tag: React.FC<{ caption: string }> = ({ caption }) => {
   const opacity = interpolate(frame, [0, 18], [0, 1], {
     extrapolateLeft: "clamp",
     extrapolateRight: "clamp",
-    easing: Easing.bezier(
-      ENTRANCE[0],
-      ENTRANCE[1],
-      ENTRANCE[2],
-      ENTRANCE[3],
-    ),
+    easing: Easing.bezier(ENTRANCE[0], ENTRANCE[1], ENTRANCE[2], ENTRANCE[3]),
   });
   return (
     <div
       style={{
         position: "absolute",
-        bottom: 80,
+        bottom: 60,
         left: 0,
         right: 0,
         textAlign: "center",
         fontFamily: TYPE.mono.family,
-        fontSize: 22,
-        color: COLORS.muted,
-        letterSpacing: "0.08em",
+        fontSize: 26,
+        color: "rgba(244,114,182,0.85)",
+        letterSpacing: "0.16em",
+        textShadow: "0 0 18px rgba(244,114,182,0.4)",
         opacity,
       }}
     >
@@ -94,71 +211,29 @@ const Tag: React.FC<{ caption: string }> = ({ caption }) => {
   );
 };
 
-const Crash: React.FC = () => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const triggerFrame = fps * 7;
-  if (frame < triggerFrame) return null;
-  const opacity = interpolate(
-    frame,
-    [triggerFrame, triggerFrame + 6],
-    [0, 1],
-    { extrapolateRight: "clamp", extrapolateLeft: "clamp" },
-  );
-  return (
-    <div
-      style={{
-        position: "absolute",
-        top: "48%",
-        left: 0,
-        right: 0,
-        textAlign: "center",
-        fontFamily: TYPE.mono.family,
-        fontSize: 28,
-        color: "#ff5e5e",
-        letterSpacing: "0.04em",
-        opacity,
-      }}
-    >
-      Premiere has crashed.
-    </div>
-  );
-};
-
-const CameraShake: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const frame = useCurrentFrame();
-  const { fps } = useVideoConfig();
-  const shakeStart = fps * 5;
-  const amount = interpolate(frame, [shakeStart, shakeStart + 30], [0, 6], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
-  const dx = (random(`sx${frame}`) - 0.5) * amount;
-  const dy = (random(`sy${frame}`) - 0.5) * amount;
-  return (
-    <div
-      style={{
-        width: "100%",
-        height: "100%",
-        transform: `translate3d(${dx}px, ${dy}px, 0)`,
-      }}
-    >
-      {children}
-    </div>
-  );
-};
-
 export const PainScene: React.FC<PainSceneProps> = ({ caption }) => {
+  const total = 28;
   return (
-    <AbsoluteFill style={{ background: COLORS.bg }}>
-      <CameraShake>
-        <CameraPush from={1} to={1.12} yDrift={-12}>
-          <ChaosStrips />
-        </CameraPush>
-      </CameraShake>
+    <AbsoluteFill style={{ background: COLORS.bg, perspective: "1400px" }}>
+      <Nebula variant="pain" />
+      <SynthGrid hue="#a855f7" intensity={0.6} speed={1.2} />
+      <Particles count={40} seed="pain" color="#f472b6" />
+      <ChromaShake>
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            transformStyle: "preserve-3d",
+          }}
+        >
+          {Array.from({ length: total }).map((_, i) => (
+            <FallingClip key={i} i={i} />
+          ))}
+        </div>
+      </ChromaShake>
       <Tag caption={caption} />
-      <Crash />
-      <FilmGrain opacity={0.1} />
+      <CrashFlash />
+      <ScanLines opacity={0.06} />
     </AbsoluteFill>
   );
 };
