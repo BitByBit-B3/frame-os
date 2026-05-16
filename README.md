@@ -6,6 +6,18 @@
 
 ---
 
+## quick demo (the 5-line pitch)
+
+1. open the tauri app — `cd apps/desktop && pnpm tauri dev`
+2. drop `samples/sintel-30s.mp4` into the assets panel
+3. wait ~45s — watch the three pipeline badges go green (transcript + frames + timeline build in parallel, automatically, no button click)
+4. click the asset → real editable timeline materializes → chat "add a caption at 5 seconds that says the magic" → it just does it
+5. hit **Export MP4** → server-side ffmpeg burns captions in → file lands in your downloads
+
+full recorded-walkthrough script + judging criteria hooks + "do not click X" warnings live in [`docs/DEMO.md`](docs/DEMO.md).
+
+---
+
 ## where to look
 
 | if you're doing... | read this first |

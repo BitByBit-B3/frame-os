@@ -8,7 +8,7 @@
 
 **FrameOS** — a desktop-native, chat-first AI video editor. tauri 2 rust desktop talking to a python fastapi backend that runs in k8s (kind locally). all AI is gemini's media stack: gemini 2.5/3.x + veo 3.1 + imagen 4 + nano banana + lyria 3.
 
-killer feature: **auto-edit** — drop raw footage, chat a goal, get an editable JSON timeline in ~60 seconds, refine with chat or mouse, export MP4.
+killer feature: **auto-edit on upload** — drop raw footage, the backend automatically fires three jobs in parallel (groq whisper transcript, ffmpeg + gemma 3 frame captions into qdrant, gemini 2.5 pro multimodal timeline build). asset is gated until the timeline is ready; one click and the editable JSON timeline materializes in ~45-60 seconds. refine with chat tool calls or mouse, export MP4. the legacy "Auto-Edit" button in the chat panel still works but is redundant with the upload-time pipeline — do not re-trigger it on a freshly uploaded asset.
 
 ---
 

@@ -7,14 +7,15 @@
 ## reading order when context is tight
 
 1. `README.md` — the user's evolving vision
-2. `docs/DESIGN.md` — canonical spec
-3. `docs/NOT-DOING.md` — cuts
-4. `docs/PLAN.md` — current task list (after design sign-off)
-5. `docs/PRODUCT-DESIGN.md` — UI/UX brief (frontend work + claude.ai design generation)
-6. `AGENTS.md` — universal agent rules
-7. `backend/app/core/` — gemini wrapper, timeline, prompts
-8. `desktop/src/stores/editor-store.ts` — frontend state shape
-9. `infra/k8s/` — cluster manifests
+2. `docs/DESIGN.md` — canonical spec (NOTE: original spec has the user click an "Auto-Edit" button; the shipped reality auto-fires the same pipeline on upload — see `apps/desktop/src/components/editor/AssetsPanel.tsx`'s `preprocessAsset` for the truth)
+3. `docs/DEMO.md` — the recorded-walkthrough script + judging hooks + "do not click X" list
+4. `docs/NOT-DOING.md` — cuts
+5. `docs/PLAN.md` — current task list (after design sign-off)
+6. `docs/PRODUCT-DESIGN.md` — UI/UX brief (frontend work + claude.ai design generation)
+7. `AGENTS.md` — universal agent rules
+8. `apps/backend/app/core/` — gemini wrapper, timeline, prompts, embeddings, frames
+9. `apps/desktop/src/stores/editor-store.ts` — frontend state shape
+10. `infra/k8s/` — cluster manifests
 
 ---
 
