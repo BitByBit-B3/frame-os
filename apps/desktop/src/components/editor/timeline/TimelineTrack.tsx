@@ -68,6 +68,7 @@ export function TimelineTrack({
   onSelect,
   onMoveClip,
   onTrimClip,
+  onMoveCaption,
   onDropAsset,
   onContextMenuClip,
   snap,
@@ -136,13 +137,20 @@ export function TimelineTrack({
           if (endRatio < 0 || startRatio > 1) return null;
           const left = `${Math.max(0, startRatio) * 100}%`;
           const width = `${Math.max(0, Math.min(1, endRatio) - Math.max(0, startRatio)) * 100}%`;
-          const draggable = isVideoTrack && onMoveClip != null && !item.placeholder;
+          const isCaptionItem = kind === "captions";
+          const draggable =
+            (isVideoTrack && onMoveClip != null && !item.placeholder) ||
+            (isCaptionItem && onMoveCaption != null && item.captionIndex != null);
           const trimmable =
-            isVideoTrack &&
-            onTrimClip != null &&
             !item.placeholder &&
-            item.clipIn != null &&
-            item.clipOut != null;
+            ((isVideoTrack &&
+              onTrimClip != null &&
+              item.clipIn != null &&
+              item.clipOut != null) ||
+              (isCaptionItem &&
+                onMoveCaption != null &&
+                item.captionIndex != null));
+          const captionIdx = item.captionIndex;
           return (
             <TimelineClip
               key={item.id}
@@ -168,17 +176,28 @@ export function TimelineTrack({
               snap={snap}
               snapTargets={snapTargets}
               onMove={
-                draggable && onMoveClip
-                  ? (s) => onMoveClip(item.id, s)
-                  : undefined
+                isCaptionItem && onMoveCaption && captionIdx != null
+                  ? (newStart) =>
+                      onMoveCaption(captionIdx, newStart, newStart + item.duration)
+                  : draggable && onMoveClip
+                    ? (s) => onMoveClip(item.id, s)
+                    : undefined
               }
-              clipIn={item.clipIn}
-              clipOut={item.clipOut}
-              sourceDuration={item.sourceDuration}
+              clipIn={
+                isCaptionItem ? item.start : item.clipIn
+              }
+              clipOut={
+                isCaptionItem ? item.start + item.duration : item.clipOut
+              }
+              sourceDuration={
+                isCaptionItem ? total : item.sourceDuration
+              }
               onTrim={
-                trimmable && onTrimClip
-                  ? (i, o) => onTrimClip(item.id, i, o)
-                  : undefined
+                isCaptionItem && onMoveCaption && captionIdx != null
+                  ? (i, o) => onMoveCaption(captionIdx, i, o)
+                  : trimmable && onTrimClip
+                    ? (i, o) => onTrimClip(item.id, i, o)
+                    : undefined
               }
               onContextMenuRequest={
                 onContextMenuClip && !item.placeholder
@@ -328,6 +347,7 @@ export function buildCaptionItems(captions: readonly Caption[] | undefined): Tra
     duration: Math.max(0, c.end - c.start),
     label: c.text,
     palette: 0,
+    captionIndex: i,
   }));
 }
 

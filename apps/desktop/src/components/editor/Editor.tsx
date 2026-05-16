@@ -602,14 +602,19 @@ function EditStage() {
           <span className="ml-1 text-fg-subtle">{sourceLabel}</span>
         </PanelTab>
         <PanelTab
-          active={monitorView === "program" || monitorView === "split"}
-          onClick={() =>
-            setMonitorView(monitorView === "program" ? "split" : "program")
-          }
+          active={monitorView === "program"}
+          onClick={() => setMonitorView("program")}
         >
           <Play className="size-3" fill="currentColor" />
           Program
           <span className="ml-1 text-fg-subtle">{programLabel}</span>
+        </PanelTab>
+        <PanelTab
+          active={monitorView === "split"}
+          onClick={() => setMonitorView("split")}
+        >
+          <Layers className="size-3" />
+          Split
         </PanelTab>
         <PanelTab
           active={monitorView === "effects"}

@@ -48,6 +48,7 @@ export function Timeline() {
   const addTrack = useEditorStore((s) => s.addTrack);
   const trimClip = useEditorStore((s) => s.trimClip);
   const addClip = useEditorStore((s) => s.addClip);
+  const moveCaption = useEditorStore((s) => s.moveCaption);
   const [ctxMenu, setCtxMenu] = useState<
     { x: number; y: number; clipId: string } | null
   >(null);
@@ -169,13 +170,13 @@ export function Timeline() {
       const isPrimary = kind === "video" && videoIdx === 0;
 
       let height: number;
-      if (captionEmph && isCaption) height = 48;
-      else if (captionEmph && !isCaption) height = 26;
-      else if (audioEmph && isAudio) height = 56;
-      else if (audioEmph && !isAudio) height = 26;
-      else if (isVideo) height = 44;
-      else if (isCaption) height = 28;
-      else height = 36;
+      if (captionEmph && isCaption) height = 56;
+      else if (captionEmph && !isCaption) height = 38;
+      else if (audioEmph && isAudio) height = 64;
+      else if (audioEmph && !isAudio) height = 38;
+      else if (isVideo) height = 52;
+      else if (isCaption) height = 40;
+      else height = 46;
 
       const dim =
         (captionEmph && !isCaption) || (audioEmph && !isAudio);
@@ -352,6 +353,7 @@ export function Timeline() {
               onSelect={handleClipClick}
               onMoveClip={updateClipStart}
               onTrimClip={trimClip}
+              onMoveCaption={row.kind === "captions" ? moveCaption : undefined}
               onDropAsset={row.kind === "video" && row.primary ? handleDropAsset : undefined}
               onContextMenuClip={handleClipContextMenu}
               snap={snap}

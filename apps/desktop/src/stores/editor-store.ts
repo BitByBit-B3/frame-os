@@ -254,7 +254,7 @@ const sessionInitial = {
   timelineSnap: true,
   timelineLinked: false,
   history: { past: [] as Timeline[], future: [] as Timeline[] },
-  monitorView: "split" as "split" | "source" | "program" | "effects" | "scopes",
+  monitorView: "program" as "split" | "source" | "program" | "effects" | "scopes",
 };
 
 const HISTORY_LIMIT = 50;
