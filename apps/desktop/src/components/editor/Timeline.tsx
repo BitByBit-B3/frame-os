@@ -151,7 +151,8 @@ export function Timeline() {
     };
   }, [ctxMenu]);
 
-  const total = timeline?.duration ?? 0;
+  const contentDuration = timeline?.duration ?? 0;
+  const total = contentDuration > 0 ? Math.max(contentDuration * 1.25, contentDuration + 15) : 0;
   const tracks: Track[] = timeline?.tracks ?? [];
 
   const rows = useMemo<RowSpec[]>(() => {

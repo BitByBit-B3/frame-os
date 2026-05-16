@@ -232,13 +232,10 @@ function TrackHeader({
       >
         {trackId}
       </span>
-      {sub && !(isAudio && height >= 36) ? (
+      {sub ? (
         <span className="flex-1 truncate text-[9px] text-fg-subtle">{sub}</span>
       ) : (
         <span className="flex-1" />
-      )}
-      {isAudio && height >= 36 && (
-        <LiveMeter width={20} height={Math.min(height - 14, 28)} seed={trackId.charCodeAt(1)} />
       )}
       <div className="flex shrink-0 gap-px">
         {(isVideo || isCaption) && (
