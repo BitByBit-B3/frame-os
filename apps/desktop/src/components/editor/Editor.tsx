@@ -991,12 +991,23 @@ function EffectsList() {
               </div>
               {items.map((it) => {
                 const isAi = g.name.includes("AI");
+                const isTransition = g.name === "Transitions";
                 return (
                   <button
                     key={it}
                     type="button"
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = "copy";
+                      e.dataTransfer.setData("text/effect-name", it);
+                      e.dataTransfer.setData(
+                        "text/effect-kind",
+                        isTransition ? "transition" : isAi ? "ai" : "video",
+                      );
+                    }}
                     onClick={() => pickEffect(it, isAi)}
-                    className="flex w-full cursor-pointer items-center gap-2 px-3 py-1 text-left text-[11px] text-fg-default transition-colors hover:bg-panel-2"
+                    title={`Drag onto a timeline clip to apply "${it}"`}
+                    className="flex w-full cursor-grab items-center gap-2 px-3 py-1 text-left text-[11px] text-fg-default transition-colors hover:bg-panel-2 active:cursor-grabbing"
                   >
                     {isAi ? (
                       <Sparkles className="size-3 text-gen" />

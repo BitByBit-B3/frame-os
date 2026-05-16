@@ -15,6 +15,14 @@ const TRANSITION_LABELS: Record<TransitionKind, string> = {
   wipe: "Wipe",
 };
 
+const TRANSITION_FROM_EFFECT: Record<string, TransitionKind> = {
+  "Cross Dissolve": "dissolve",
+  "Dip to Black": "dip-to-black",
+  Push: "push",
+  Wipe: "wipe",
+  Iris: "wipe",
+};
+
 interface TimelineClipProps {
   id: string;
   kind: TrackKind;
@@ -46,6 +54,7 @@ interface TimelineClipProps {
 }
 
 export function TimelineClip({
+  id,
   kind,
   label,
   duration,
@@ -228,6 +237,39 @@ export function TimelineClip({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
+      onDragOver={(e) => {
+        const types = Array.from(e.dataTransfer.types);
+        if (types.includes("text/effect-name")) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.dataTransfer.dropEffect = "copy";
+        }
+      }}
+      onDrop={(e) => {
+        const name = e.dataTransfer.getData("text/effect-name");
+        const ekind = e.dataTransfer.getData("text/effect-kind");
+        if (!name) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const store = useEditorStore.getState();
+        if (ekind === "transition") {
+          const transition = TRANSITION_FROM_EFFECT[name] ?? "dissolve";
+          store.setClipTransition(id, "out", transition);
+        } else if (name === "Lumetri Color" || name === "Curves" || name === "Levels") {
+          store.setWorkspace("color");
+          store.selectClip(id);
+        } else if (ekind === "ai" || name === "Auto reframe" || name === "Scene fill") {
+          store.toggleAITools();
+          store.selectClip(id);
+        } else {
+          store.selectClip(id);
+        }
+        store.pushRecentAction({
+          id: `eff-drop-${name}-${Date.now()}`,
+          label: `${name} -> ${id.slice(0, 6)}`,
+          icon: "sparkles",
+        });
+      }}
       onContextMenu={(e) => {
         if (!onContextMenuRequest) return;
         e.preventDefault();

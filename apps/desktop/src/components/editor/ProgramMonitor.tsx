@@ -132,7 +132,13 @@ export function ProgramMonitor({ onPinMoment }: ProgramMonitorProps) {
             playsInline
             preload="auto"
             className="size-full bg-black object-contain"
-            style={{ filter: gradeFilter, opacity: activeClip?.opacity ?? 1 }}
+            style={{
+              filter: gradeFilter,
+              opacity:
+                (activeClip?.opacity ?? 1) * (activeClip?.transform.opacity ?? 1),
+              transform: `translate(${activeClip?.transform.x ?? 0}px, ${activeClip?.transform.y ?? 0}px) scale(${activeClip?.transform.zoom ?? 1}) rotate(${activeClip?.transform.rotation ?? 0}deg)`,
+              transformOrigin: "center center",
+            }}
             onTimeUpdate={(e) => {
               if (!isPlaying || !activeClip) return;
               const next = activeClip.start + (e.currentTarget.currentTime - activeClip.in);
