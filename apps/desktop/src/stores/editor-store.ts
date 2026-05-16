@@ -215,6 +215,8 @@ interface EditorStore {
   ) => void;
   updateClipColor: (clipId: string, patch: Partial<ClipColor>) => void;
   applyColorPatchToAllClips: (patch: Partial<ClipColor>) => void;
+  resetClipColor: (clipId: string) => void;
+  resetAllClipsColor: () => void;
   applyLutToAllClips: (lut: LutName) => void;
   applyLutToClip: (clipId: string, lut: LutName) => void;
 
@@ -929,6 +931,36 @@ export const useEditorStore = create<EditorStore>()(
                   ...c,
                   color: { ...DEFAULT_CLIP_COLOR, ...(c.color ?? {}), ...patch },
                 })),
+              })),
+            },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
+      resetClipColor: (clipId) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          return {
+            timeline: {
+              ...s.timeline,
+              tracks: s.timeline.tracks.map((t) => ({
+                ...t,
+                clips: t.clips?.map((c) =>
+                  c.id === clipId ? { ...c, color: { ...DEFAULT_CLIP_COLOR } } : c,
+                ),
+              })),
+            },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
+      resetAllClipsColor: () =>
+        set((s) => {
+          if (!s.timeline) return s;
+          return {
+            timeline: {
+              ...s.timeline,
+              tracks: s.timeline.tracks.map((t) => ({
+                ...t,
+                clips: t.clips?.map((c) => ({ ...c, color: { ...DEFAULT_CLIP_COLOR } })),
               })),
             },
             history: { past: pushPast(s.history.past, s.timeline), future: [] },

@@ -7,6 +7,7 @@ import {
   Film,
   Columns2,
   SplitSquareHorizontal,
+  RotateCcw,
 } from "lucide-react";
 import { ClipThumb } from "@/components/atoms/ClipThumb";
 import { Slider } from "@/components/atoms/Slider";
@@ -73,6 +74,8 @@ export function ColorMode() {
   const selectedClipId = useEditorStore((s) => s.selectedClipId);
   const updateClipColor = useEditorStore((s) => s.updateClipColor);
   const applyColorPatchToAllClips = useEditorStore((s) => s.applyColorPatchToAllClips);
+  const resetClipColor = useEditorStore((s) => s.resetClipColor);
+  const resetAllClipsColor = useEditorStore((s) => s.resetAllClipsColor);
   const applyLutToAllClips = useEditorStore((s) => s.applyLutToAllClips);
   const applyLutToClip = useEditorStore((s) => s.applyLutToClip);
   const selectClip = useEditorStore((s) => s.selectClip);
@@ -164,6 +167,14 @@ export function ColorMode() {
     },
     [selectedClip, updateClipColor, applyColorPatchToAllClips],
   );
+
+  const resetGrade = useCallback(() => {
+    if (selectedClip) {
+      resetClipColor(selectedClip.id);
+    } else {
+      resetAllClipsColor();
+    }
+  }, [selectedClip, resetClipColor, resetAllClipsColor]);
 
   const previewFilter = colorToCssFilter(activeColor) || "none";
 
@@ -276,6 +287,16 @@ export function ColorMode() {
           <PanelTab icon={<Layers className="size-3" />}>Nodes</PanelTab>
           <PanelTab icon={<Film className="size-3" />}>Gallery</PanelTab>
           <div className="flex-1" />
+          <button
+            type="button"
+            onClick={resetGrade}
+            disabled={!previewClip}
+            title={selectedClip ? "Reset this clip's grade" : "Reset all clips' grade"}
+            className="mr-1 inline-flex h-[18px] items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-1.5 text-[10px] text-fg-default hover:bg-panel-3 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <RotateCcw className="size-3" />
+            Reset
+          </button>
           <div className="flex h-[18px] overflow-hidden rounded-sm border border-hairline">
             <ViewModeButton
               active={viewMode === "two-up"}
