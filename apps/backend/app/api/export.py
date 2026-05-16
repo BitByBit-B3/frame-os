@@ -32,6 +32,7 @@ class ExportResponse(BaseModel):
     signed_url: str
     duration_seconds: float
     clip_count: int
+    caption_count: int
 
 
 @router.post("", response_model=ExportResponse)
@@ -41,14 +42,26 @@ async def export_timeline(request: ExportRequest) -> ExportResponse:
         raise HTTPException(404, f"asset {request.asset_id} not found")
 
     video_clips: list[tuple[float, float]] = []
+    clip_offsets: list[float] = []
+    cursor = 0.0
     for track in request.timeline.tracks:
         if track.kind != "video":
             continue
         for clip in track.clips:
             video_clips.append((float(clip.in_seconds), float(clip.out_seconds)))
+            clip_offsets.append(cursor)
+            cursor += float(clip.out_seconds) - float(clip.in_seconds)
 
     if not video_clips:
         raise HTTPException(400, "timeline has no video clips to export")
+
+    burn_captions: list[tuple[float, float, str]] = []
+    for track in request.timeline.tracks:
+        if track.kind != "captions":
+            continue
+        for cap in track.captions:
+            burn_captions.append((float(cap.start), float(cap.end), cap.text))
+    burn_captions.sort(key=lambda c: c[0])
 
     aspect = request.timeline.metadata.target_aspect or "16:9"
     width, height = _ASPECT_TO_DIMS.get(aspect, (1280, 720))
@@ -57,6 +70,7 @@ async def export_timeline(request: ExportRequest) -> ExportResponse:
         "frameos.export.starting",
         asset_id=request.asset_id,
         clips=len(video_clips),
+        captions=len(burn_captions),
         aspect=aspect,
     )
 
@@ -71,7 +85,12 @@ async def export_timeline(request: ExportRequest) -> ExportResponse:
     out_path = str(Path(tempfile.gettempdir()) / f"frameos-out-{out_id}.mp4")
 
     await ffmpeg_helper.async_trim_and_concat(
-        src_path, video_clips, out_path, width=width, height=height
+        src_path,
+        video_clips,
+        out_path,
+        width=width,
+        height=height,
+        captions=burn_captions or None,
     )
 
     output_key = f"exports/{out_id}.mp4"
@@ -92,4 +111,5 @@ async def export_timeline(request: ExportRequest) -> ExportResponse:
         signed_url=signed_url,
         duration_seconds=request.timeline.duration,
         clip_count=len(video_clips),
+        caption_count=len(burn_captions),
     )
