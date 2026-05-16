@@ -1,0 +1,5 @@
+node_modules
+apps/marketing-video/node_modules
+packages/brand/node_modules
+packages/sfx/node_modules
+packages/ui-mocks/node_modules

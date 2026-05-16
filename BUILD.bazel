@@ -1,0 +1,14 @@
+load("@aspect_rules_js//npm:defs.bzl", "npm_link_all_packages")
+
+npm_link_all_packages(name = "node_modules")
+
+# Convenience aliases at //:
+alias(
+    name = "studio",
+    actual = "//apps/marketing-video:studio",
+)
+
+alias(
+    name = "render",
+    actual = "//apps/marketing-video:render",
+)

@@ -1,0 +1,2 @@
+# This file is intentionally empty. All dependency resolution is in MODULE.bazel.
+# Required by Bazel to mark the workspace root.

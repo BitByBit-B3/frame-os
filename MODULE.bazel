@@ -1,0 +1,41 @@
+"""FrameOS monorepo Bazel module."""
+
+module(
+    name = "frameos",
+    version = "0.0.0",
+)
+
+# === JS toolchain ===
+bazel_dep(name = "aspect_rules_js", version = "2.1.2")
+bazel_dep(name = "aspect_rules_ts", version = "3.2.1")
+bazel_dep(name = "aspect_rules_swc", version = "2.0.1")
+bazel_dep(name = "aspect_bazel_lib", version = "2.9.4")
+bazel_dep(name = "rules_nodejs", version = "6.3.0")
+
+# === Future Rust workspace (declared but not used until first crate lands) ===
+bazel_dep(name = "rules_rust", version = "0.54.1")
+
+# === Future container builds ===
+bazel_dep(name = "rules_oci", version = "2.0.1")
+
+# === Node toolchain ===
+node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
+node.toolchain(node_version = "20.11.1")
+
+# === npm deps from pnpm-lock.yaml ===
+npm = use_extension("@aspect_rules_js//npm:extensions.bzl", "npm", dev_dependency = True)
+npm.npm_translate_lock(
+    name = "npm",
+    pnpm_lock = "//:pnpm-lock.yaml",
+    verify_node_modules_ignored = "//:.bazelignore",
+)
+use_repo(npm, "npm")
+
+# === pnpm itself, for `bazel run -- @pnpm//:pnpm install` ===
+pnpm = use_extension("@aspect_rules_js//npm:extensions.bzl", "pnpm")
+use_repo(pnpm, "pnpm")
+
+# === TS toolchain ===
+rules_ts_ext = use_extension("@aspect_rules_ts//ts:extensions.bzl", "ext", dev_dependency = True)
+rules_ts_ext.deps(ts_version = "5.6.3")
+use_repo(rules_ts_ext, "npm_typescript")
