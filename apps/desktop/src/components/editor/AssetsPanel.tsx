@@ -1,24 +1,65 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { useDropzone } from "react-dropzone";
-import { Upload, Video } from "lucide-react";
+import { Upload, Video, CircleAlert, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useEditorStore } from "@/stores/editor-store";
+import { apiClient } from "@/lib/api";
+import { useEditorStore, type Asset } from "@/stores/editor-store";
 
 export function AssetsPanel() {
   const assets = useEditorStore((s) => s.assets);
+  const activeAssetId = useEditorStore((s) => s.activeAssetId);
   const addAsset = useEditorStore((s) => s.addAsset);
+  const updateAsset = useEditorStore((s) => s.updateAsset);
+  const setActiveAsset = useEditorStore((s) => s.setActiveAsset);
+
+  useEffect(() => {
+    apiClient
+      .listAssets()
+      .then((existing) => {
+        for (const a of existing) {
+          if (!assets.some((local) => local.id === a.asset_id)) {
+            addAsset(toAsset(a, "ready"));
+          }
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const onDrop = useCallback(
-    (files: File[]) => {
+    async (files: File[]) => {
       for (const file of files) {
-        addAsset({
-          id: crypto.randomUUID(),
+        const tempId = crypto.randomUUID();
+        const placeholder: Asset = {
+          id: tempId,
           filename: file.name,
+          sizeBytes: file.size,
+          signedUrl: "",
+          geminiFileName: null,
+          durationSeconds: null,
+          contentType: file.type || "video/mp4",
           status: "uploading",
-        });
+        };
+        addAsset(placeholder);
+        try {
+          const result = await apiClient.uploadAsset(file);
+          updateAsset(tempId, {
+            id: result.asset_id,
+            filename: result.filename,
+            sizeBytes: result.size_bytes,
+            signedUrl: result.signed_url,
+            geminiFileName: result.gemini_file_name,
+            durationSeconds: result.duration_seconds,
+            contentType: result.content_type,
+            status: "ready",
+          });
+          setActiveAsset(result.asset_id);
+        } catch (err) {
+          updateAsset(tempId, { status: "failed" });
+          console.error("upload failed", err);
+        }
       }
     },
-    [addAsset],
+    [addAsset, updateAsset, setActiveAsset],
   );
 
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
@@ -51,24 +92,59 @@ export function AssetsPanel() {
 
       <div className="min-h-0 flex-1 space-y-1 overflow-auto">
         {assets.length === 0 ? (
-          <p className="px-2 text-xs text-on-surface-variant/60">
-            no assets yet
-          </p>
+          <p className="px-2 text-xs text-on-surface-variant/60">no assets yet</p>
         ) : (
           assets.map((asset) => (
-            <div
+            <button
               key={asset.id}
-              className="flex items-center gap-2 rounded-sm bg-surface-container-high px-2 py-1.5 text-xs"
+              type="button"
+              onClick={() => asset.status === "ready" && setActiveAsset(asset.id)}
+              className={cn(
+                "flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors",
+                asset.id === activeAssetId
+                  ? "bg-primary-container/40 text-on-primary-container"
+                  : "bg-surface-container-high hover:bg-surface-variant",
+              )}
             >
-              <Video className="size-3 shrink-0 text-on-surface-variant" />
+              {asset.status === "uploading" ? (
+                <Loader2 className="size-3 shrink-0 animate-spin text-on-surface-variant" />
+              ) : asset.status === "failed" ? (
+                <CircleAlert className="size-3 shrink-0 text-error" />
+              ) : (
+                <Video className="size-3 shrink-0 text-on-surface-variant" />
+              )}
               <span className="truncate font-mono">{asset.filename}</span>
               <span className="ml-auto text-on-surface-variant/60">
                 {asset.status}
               </span>
-            </div>
+            </button>
           ))
         )}
       </div>
     </div>
   );
+}
+
+function toAsset(
+  raw: {
+    asset_id: string;
+    filename: string;
+    size_bytes: number;
+    signed_url: string;
+    gemini_file_name: string | null;
+    duration_seconds: number | null;
+    content_type: string;
+  },
+  status: Asset["status"],
+): Asset {
+  return {
+    id: raw.asset_id,
+    filename: raw.filename,
+    sizeBytes: raw.size_bytes,
+    signedUrl: raw.signed_url,
+    geminiFileName: raw.gemini_file_name,
+    durationSeconds: raw.duration_seconds,
+    contentType: raw.content_type,
+    status,
+  };
 }

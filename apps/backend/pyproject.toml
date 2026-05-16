@@ -15,6 +15,7 @@ dependencies = [
     "python-multipart>=0.0.20",
     "qdrant-client>=1.13.0",
     "ollama>=0.4.4",
+    "ffmpeg-python>=0.2.0",
 ]
 
 [dependency-groups]

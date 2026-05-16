@@ -12,7 +12,6 @@ const HealthSchema = z.object({
   env: z.string(),
   version: z.string(),
 });
-
 export type HealthStatus = z.infer<typeof HealthSchema>;
 
 const ProviderModelsSchema = z.object({
@@ -20,36 +19,166 @@ const ProviderModelsSchema = z.object({
   embed: z.string(),
   vision: z.string(),
 });
-
 const ProviderStatusSchema = z.object({
   name: z.enum(["gemini", "local"]),
   available: z.boolean(),
   supports_video: z.boolean(),
   default_models: ProviderModelsSchema,
 });
-
 const ProvidersResponseSchema = z.object({
   default: z.string(),
   providers: z.array(ProviderStatusSchema),
 });
-
 export type ProviderStatus = z.infer<typeof ProviderStatusSchema>;
 export type ProvidersResponse = z.infer<typeof ProvidersResponseSchema>;
 
-function authHeaders(): HeadersInit {
+const AssetSummarySchema = z.object({
+  asset_id: z.string(),
+  filename: z.string(),
+  size_bytes: z.number(),
+  s3_key: z.string(),
+  signed_url: z.string(),
+  gemini_file_name: z.string().nullable(),
+  duration_seconds: z.number().nullable(),
+  content_type: z.string(),
+});
+export type AssetSummary = z.infer<typeof AssetSummarySchema>;
+
+const TimelineSchema = z.object({
+  duration: z.number(),
+  tracks: z.array(z.any()),
+  metadata: z.object({
+    gemini_plan_id: z.string().nullish(),
+    virality_score: z.number().nullish(),
+    target_aspect: z.string(),
+    target_duration: z.number().nullish(),
+  }),
+});
+
+const AutoEditResponseSchema = z.object({
+  timeline: TimelineSchema,
+  analysis: z.object({
+    asset_id: z.string(),
+    duration_seconds: z.number(),
+    segments: z.array(z.any()),
+    chapters: z.array(z.any()),
+    retention_curve: z.array(z.number()),
+    heatmap: z.array(z.number()),
+    music_mood: z.string(),
+    virality_score: z.number(),
+  }),
+  stubbed: z.boolean(),
+});
+export type AutoEditResponse = z.infer<typeof AutoEditResponseSchema>;
+
+const ExportResponseSchema = z.object({
+  output_key: z.string(),
+  signed_url: z.string(),
+  duration_seconds: z.number(),
+  clip_count: z.number(),
+});
+export type ExportResponse = z.infer<typeof ExportResponseSchema>;
+
+function authHeaders(): Record<string, string> {
   return { "X-LLM-Provider": useEditorStore.getState().provider };
 }
 
-async function get<T>(path: string, schema: z.ZodSchema<T>): Promise<T> {
+async function getJSON<T>(path: string, schema: z.ZodSchema<T>): Promise<T> {
   const response = await fetch(`${baseUrl}${path}`, { headers: authHeaders() });
+  if (!response.ok) throw new Error(`GET ${path} -> ${response.status}`);
+  return schema.parse(await response.json());
+}
+
+async function postJSON<T>(
+  path: string,
+  body: unknown,
+  schema: z.ZodSchema<T>,
+): Promise<T> {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify(body),
+  });
   if (!response.ok) {
-    throw new Error(`GET ${path} -> ${response.status} ${response.statusText}`);
+    const text = await response.text().catch(() => "");
+    throw new Error(`POST ${path} -> ${response.status} ${text}`);
   }
   return schema.parse(await response.json());
 }
 
+async function uploadAsset(file: File): Promise<AssetSummary> {
+  const form = new FormData();
+  form.append("file", file);
+  const response = await fetch(`${baseUrl}/assets`, {
+    method: "POST",
+    headers: authHeaders(),
+    body: form,
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    throw new Error(`upload failed -> ${response.status} ${text}`);
+  }
+  return AssetSummarySchema.parse(await response.json());
+}
+
+export interface ChatStreamChunk {
+  delta?: string;
+  done?: boolean;
+  provider?: string;
+}
+
+export async function* streamChat(messages: Array<{ role: string; content: string }>): AsyncIterator<ChatStreamChunk> {
+  const response = await fetch(`${baseUrl}/chat`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({ messages }),
+  });
+  if (!response.ok || !response.body) {
+    throw new Error(`chat failed -> ${response.status}`);
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) {
+      yield { done: true };
+      return;
+    }
+    buffer += decoder.decode(value, { stream: true });
+    const events = buffer.split("\n\n");
+    buffer = events.pop() ?? "";
+    for (const event of events) {
+      const lines = event.split("\n");
+      const eventName = lines.find((l) => l.startsWith("event: "))?.slice(7);
+      const dataLine = lines.find((l) => l.startsWith("data: "));
+      if (!dataLine) continue;
+      try {
+        const json = JSON.parse(dataLine.slice(6));
+        if (eventName === "provider") {
+          yield { provider: json.name };
+        } else if (json.type === "text-delta") {
+          yield { delta: json.delta };
+        } else if (json.type === "done") {
+          yield { done: true };
+          return;
+        }
+      } catch {
+        continue;
+      }
+    }
+  }
+}
+
 export const apiClient = {
   baseUrl,
-  health: () => get("/health", HealthSchema),
-  providers: () => get("/providers", ProvidersResponseSchema),
+  health: () => getJSON("/health", HealthSchema),
+  providers: () => getJSON("/providers", ProvidersResponseSchema),
+  uploadAsset,
+  listAssets: () => getJSON("/assets", z.array(AssetSummarySchema)),
+  autoEdit: (assetId: string, goal: string) =>
+    postJSON("/auto-edit", { asset_id: assetId, goal }, AutoEditResponseSchema),
+  exportTimeline: (assetId: string, timeline: unknown) =>
+    postJSON("/export", { asset_id: assetId, timeline }, ExportResponseSchema),
+  streamChat,
 };

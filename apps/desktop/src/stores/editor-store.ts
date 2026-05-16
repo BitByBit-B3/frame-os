@@ -13,10 +13,12 @@ export interface Project {
 export interface Asset {
   id: string;
   filename: string;
-  durationSeconds?: number;
-  thumbnailUrl?: string;
-  geminiFileUri?: string;
-  status: "uploading" | "analyzing" | "ready" | "failed";
+  sizeBytes: number;
+  signedUrl: string;
+  geminiFileName: string | null;
+  durationSeconds: number | null;
+  contentType: string;
+  status: "uploading" | "ready" | "failed";
 }
 
 interface EditorStore {
@@ -30,15 +32,22 @@ interface EditorStore {
   playhead: number;
   isPlaying: boolean;
   selectedClipId: string | null;
+  isAutoEditing: boolean;
+  isExporting: boolean;
+  lastExportUrl: string | null;
 
   setProject: (project: Project | null) => void;
   addAsset: (asset: Asset) => void;
   updateAsset: (id: string, patch: Partial<Asset>) => void;
+  removeAsset: (id: string) => void;
   setActiveAsset: (id: string | null) => void;
   setTimeline: (timeline: Timeline | null) => void;
   setPlayhead: (seconds: number) => void;
   setPlaying: (playing: boolean) => void;
   selectClip: (id: string | null) => void;
+  setAutoEditing: (v: boolean) => void;
+  setExporting: (v: boolean) => void;
+  setLastExportUrl: (url: string | null) => void;
   reset: () => void;
 }
 
@@ -50,6 +59,9 @@ const sessionInitial = {
   playhead: 0,
   isPlaying: false,
   selectedClipId: null,
+  isAutoEditing: false,
+  isExporting: false,
+  lastExportUrl: null,
 };
 
 export const useEditorStore = create<EditorStore>()(
@@ -66,11 +78,19 @@ export const useEditorStore = create<EditorStore>()(
         set((s) => ({
           assets: s.assets.map((a) => (a.id === id ? { ...a, ...patch } : a)),
         })),
+      removeAsset: (id) =>
+        set((s) => ({
+          assets: s.assets.filter((a) => a.id !== id),
+          activeAssetId: s.activeAssetId === id ? null : s.activeAssetId,
+        })),
       setActiveAsset: (id) => set({ activeAssetId: id }),
       setTimeline: (timeline) => set({ timeline }),
       setPlayhead: (seconds) => set({ playhead: seconds }),
       setPlaying: (playing) => set({ isPlaying: playing }),
       selectClip: (id) => set({ selectedClipId: id }),
+      setAutoEditing: (v) => set({ isAutoEditing: v }),
+      setExporting: (v) => set({ isExporting: v }),
+      setLastExportUrl: (url) => set({ lastExportUrl: url }),
       reset: () => set(sessionInitial),
     }),
     {

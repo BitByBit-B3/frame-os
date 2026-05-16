@@ -9,7 +9,16 @@ from app.core.prompts import AUTO_EDIT_PROMPT_TEMPLATE
 from app.core.registry import get_asset
 from app.core.settings import settings
 from app.models.analysis import Analysis
-from app.models.timeline import Timeline
+from app.models.timeline import (
+    BRollSlot,
+    Caption,
+    Clip,
+    ClipTransform,
+    MusicSlot,
+    Timeline,
+    TimelineMetadata,
+    Track,
+)
 
 log = structlog.get_logger()
 router = APIRouter(prefix="/auto-edit", tags=["auto-edit"])
@@ -23,6 +32,7 @@ class AutoEditRequest(BaseModel):
 class AutoEditResponse(BaseModel):
     timeline: Timeline
     analysis: Analysis
+    stubbed: bool = False
 
 
 @router.post("", response_model=AutoEditResponse)
@@ -30,22 +40,30 @@ async def auto_edit(request: AutoEditRequest) -> AutoEditResponse:
     record = get_asset(request.asset_id)
     if record is None:
         raise HTTPException(404, f"asset {request.asset_id} not found")
-    if not settings.gemini_api_key:
-        raise HTTPException(500, "GEMINI_API_KEY not configured")
-
-    log.info(
-        "frameos.auto_edit.starting",
-        asset_id=request.asset_id,
-        goal_chars=len(request.goal),
-    )
 
     analysis = await analyze(AnalysisRequest(asset_id=request.asset_id))
 
+    if settings.gemini_api_key:
+        try:
+            timeline = await _gemini_timeline(request.goal, analysis)
+            return AutoEditResponse(timeline=timeline, analysis=analysis, stubbed=False)
+        except Exception as exc:  # noqa: BLE001
+            log.warning(
+                "frameos.auto_edit.gemini_failed_falling_back_to_stub",
+                asset_id=request.asset_id,
+                error=str(exc),
+            )
+
+    log.info("frameos.auto_edit.stub_mode", asset_id=request.asset_id)
+    timeline = _stub_timeline(request.asset_id, analysis)
+    return AutoEditResponse(timeline=timeline, analysis=analysis, stubbed=True)
+
+
+async def _gemini_timeline(goal: str, analysis: Analysis) -> Timeline:
     prompt = AUTO_EDIT_PROMPT_TEMPLATE.format(
-        goal=request.goal,
+        goal=goal,
         analysis_json=analysis.model_dump_json(indent=2),
     )
-
     client = genai.Client(api_key=settings.gemini_api_key)
     response = await client.aio.models.generate_content(
         model="gemini-2.5-flash",
@@ -55,15 +73,64 @@ async def auto_edit(request: AutoEditRequest) -> AutoEditResponse:
             response_schema=Timeline,
         ),
     )
-
     timeline = response.parsed
     if not isinstance(timeline, Timeline):
-        raise HTTPException(502, "Gemini Flash returned unparseable timeline")
+        raise RuntimeError("Gemini Flash returned unparseable timeline")
+    return timeline
 
-    log.info(
-        "frameos.auto_edit.done",
-        asset_id=request.asset_id,
-        duration=timeline.duration,
-        tracks=len(timeline.tracks),
+
+def _stub_timeline(asset_id: str, analysis: Analysis) -> Timeline:
+    top = sorted(analysis.segments, key=lambda s: s.virality_score, reverse=True)[:5]
+    top.sort(key=lambda s: s.start_seconds)
+
+    clips: list[Clip] = []
+    captions: list[Caption] = []
+    broll: list[BRollSlot] = []
+    cursor = 0.0
+    for i, seg in enumerate(top):
+        seg_dur = max(0.5, seg.end_seconds - seg.start_seconds)
+        clips.append(
+            Clip(
+                id=f"c{i}",
+                source=asset_id,
+                **{"in": seg.start_seconds, "out": seg.end_seconds},
+                start=cursor,
+                transform=ClipTransform(crop="16:9"),
+            )
+        )
+        captions.append(
+            Caption(
+                text=seg.label,
+                start=cursor,
+                end=cursor + seg_dur,
+                style="default",
+            )
+        )
+        if seg.b_roll_keywords:
+            broll.append(
+                BRollSlot(
+                    id=f"b{i}",
+                    start=cursor,
+                    duration=min(2.0, seg_dur),
+                    keyword=seg.b_roll_keywords[0],
+                    status="pending",
+                )
+            )
+        cursor += seg_dur
+
+    music = MusicSlot(mood=analysis.music_mood, start=0.0, duration=cursor)
+
+    return Timeline(
+        duration=cursor,
+        tracks=[
+            Track(kind="video", clips=clips),
+            Track(kind="captions", captions=captions),
+            Track(kind="broll", broll=broll),
+            Track(kind="music", music=[music]),
+        ],
+        metadata=TimelineMetadata(
+            target_aspect="16:9",
+            target_duration=cursor,
+            virality_score=analysis.virality_score,
+        ),
     )
-    return AutoEditResponse(timeline=timeline, analysis=analysis)
