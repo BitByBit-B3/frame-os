@@ -174,17 +174,7 @@ export function ProgramMonitor({ onPinMoment }: ProgramMonitorProps) {
             onError={() => setPlaying(false)}
           />
         ) : inGap ? (
-          <div className="grid size-full place-items-center bg-black">
-            <span
-              className="rounded-sm px-1.5 py-0.5 font-mono text-[9px]"
-              style={{
-                background: "rgba(255,255,255,0.07)",
-                color: "rgba(255,255,255,0.55)",
-              }}
-            >
-              GAP
-            </span>
-          </div>
+          <div className="size-full bg-black" />
         ) : (
           <div className="grid size-full place-items-center bg-[#15151b] text-[10px] text-fg-subtle">
             no program
