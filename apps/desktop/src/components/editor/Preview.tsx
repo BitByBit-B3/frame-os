@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
-import { Player } from "@remotion/player";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Player, type PlayerRef } from "@remotion/player";
 import { AbsoluteFill, OffthreadVideo, Sequence } from "remotion";
-import { Film, Sparkles, Loader2 } from "lucide-react";
+import { Film, Loader2 } from "lucide-react";
 import { useEditorStore } from "@/stores/editor-store";
 import { apiClient } from "@/lib/api";
 import type { Clip, Timeline } from "@/types/timeline";
@@ -54,8 +54,12 @@ export function Preview() {
   const assets = useEditorStore((s) => s.assets);
   const activeAssetId = useEditorStore((s) => s.activeAssetId);
   const setTimeline = useEditorStore((s) => s.setTimeline);
-  const [building, setBuilding] = useState(false);
+  const setPlayhead = useEditorStore((s) => s.setPlayhead);
+  const setPlaying = useEditorStore((s) => s.setPlaying);
+  const [autoBuilding, setAutoBuilding] = useState(false);
   const [buildError, setBuildError] = useState<string | null>(null);
+  const lastBuiltForRef = useRef<string | null>(null);
+  const playerRef = useRef<PlayerRef>(null);
 
   const assetUrls = useMemo(() => {
     const out: Record<string, string> = {};
@@ -67,58 +71,80 @@ export function Preview() {
 
   const activeAsset = assets.find((a) => a.id === activeAssetId);
 
-  async function buildTimeline() {
-    if (!activeAssetId || building) return;
-    setBuildError(null);
-    setBuilding(true);
-    try {
-      const response = await apiClient.autoEdit(
-        activeAssetId,
-        "make a punchy short with captions",
-      );
-      setTimeline(response.timeline as unknown as Timeline);
-    } catch (err) {
-      setBuildError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBuilding(false);
+  useEffect(() => {
+    if (!activeAssetId) return;
+    if (timeline) {
+      lastBuiltForRef.current = activeAssetId;
+      return;
     }
-  }
+    if (autoBuilding) return;
+    if (lastBuiltForRef.current === activeAssetId) return;
+
+    lastBuiltForRef.current = activeAssetId;
+    setBuildError(null);
+    setAutoBuilding(true);
+    apiClient
+      .autoEdit(activeAssetId, "make a punchy short with captions")
+      .then((response) => {
+        setTimeline(response.timeline as unknown as Timeline);
+      })
+      .catch((err: unknown) => {
+        setBuildError(err instanceof Error ? err.message : String(err));
+        lastBuiltForRef.current = null;
+      })
+      .finally(() => {
+        setAutoBuilding(false);
+      });
+  }, [activeAssetId, timeline, autoBuilding, setTimeline]);
+
+  useEffect(() => {
+    const player = playerRef.current;
+    if (!player) return;
+    const onFrameUpdate = (e: { detail: { frame: number } }) => {
+      setPlayhead(e.detail.frame / FPS);
+    };
+    const onPlay = () => setPlaying(true);
+    const onPause = () => setPlaying(false);
+    player.addEventListener("frameupdate", onFrameUpdate);
+    player.addEventListener("play", onPlay);
+    player.addEventListener("pause", onPause);
+    return () => {
+      player.removeEventListener("frameupdate", onFrameUpdate);
+      player.removeEventListener("play", onPlay);
+      player.removeEventListener("pause", onPause);
+    };
+  }, [timeline, setPlayhead, setPlaying]);
 
   if (!timeline || timeline.tracks.length === 0) {
     if (activeAsset?.signedUrl) {
       return (
-        <div className="flex h-full flex-col items-center justify-center gap-4 p-6">
+        <div className="relative flex h-full items-center justify-center p-6">
           <div className="w-full max-w-3xl overflow-hidden rounded-md border border-outline-variant bg-surface-container-high">
             <video
               key={activeAsset.id}
               src={activeAsset.signedUrl}
               controls
+              onTimeUpdate={(e) =>
+                setPlayhead((e.target as HTMLVideoElement).currentTime)
+              }
+              onPlay={() => setPlaying(true)}
+              onPause={() => setPlaying(false)}
               className="w-full"
               style={{ aspectRatio: "16/9", objectFit: "contain", backgroundColor: "black" }}
             />
           </div>
-          <button
-            type="button"
-            onClick={buildTimeline}
-            disabled={building}
-            className="inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-base font-semibold text-on-primary shadow-lg shadow-primary/30 transition-colors duration-short4 ease-emphasized hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {building ? (
-              <>
-                <Loader2 className="size-4 animate-spin" />
-                building timeline (large files: 30-60s)...
-              </>
-            ) : (
-              <>
-                <Sparkles className="size-4" />
-                Build Timeline from this Asset
-              </>
-            )}
-          </button>
-          {buildError && (
-            <p className="rounded-sm bg-error-container px-3 py-2 text-xs text-on-error-container">
-              {buildError}
-            </p>
+          {autoBuilding && (
+            <div className="absolute inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+              <div className="flex items-center gap-3 rounded-md bg-surface-container-high px-5 py-3 text-sm text-on-surface shadow-xl">
+                <Loader2 className="size-4 animate-spin text-primary" />
+                building timeline... (large files take 30-60s)
+              </div>
+            </div>
+          )}
+          {buildError && !autoBuilding && (
+            <div className="absolute bottom-6 left-1/2 -translate-x-1/2 rounded-md bg-error-container px-4 py-2 text-xs text-on-error-container">
+              auto-edit failed: {buildError}
+            </div>
           )}
         </div>
       );
@@ -150,6 +176,7 @@ export function Preview() {
         }}
       >
         <Player
+          ref={playerRef}
           component={FrameOSComposition}
           inputProps={{ timeline, assetUrls }}
           durationInFrames={durationFrames}
