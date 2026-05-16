@@ -191,6 +191,8 @@ interface EditorStore {
   deleteClip: (clipId: string) => void;
   deleteClipKeepGap: (clipId: string) => void;
   updateClipStart: (clipId: string, start: number) => void;
+  beginDragSnapshot: () => void;
+  endDragSnapshot: () => void;
   splitClipAtPlayhead: (clipId: string) => void;
   rippleDeleteClip: (clipId: string) => void;
   addCaption: (caption: Caption) => void;
@@ -537,7 +539,7 @@ export const useEditorStore = create<EditorStore>()(
           if (!s.timeline) return s;
           const clamped = Math.max(0, start);
           return {
-            timeline: recomputeDuration({
+            timeline: {
               ...s.timeline,
               tracks: s.timeline.tracks.map((t) => ({
                 ...t,
@@ -545,9 +547,17 @@ export const useEditorStore = create<EditorStore>()(
                   c.id === clipId ? { ...c, start: clamped } : c,
                 ),
               })),
-            }),
-            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+            },
           };
+        }),
+      beginDragSnapshot: () =>
+        set((s) => ({
+          history: { past: pushPast(s.history.past, s.timeline), future: [] },
+        })),
+      endDragSnapshot: () =>
+        set((s) => {
+          if (!s.timeline) return s;
+          return { timeline: recomputeDuration(s.timeline) };
         }),
       splitClipAtPlayhead: (clipId) =>
         set((s) => {

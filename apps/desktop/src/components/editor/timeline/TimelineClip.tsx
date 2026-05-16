@@ -4,6 +4,7 @@ import { ClipThumb } from "@/components/atoms/ClipThumb";
 import { Waveform } from "@/components/atoms/Waveform";
 import { fmtTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import { useEditorStore } from "@/stores/editor-store";
 import type { TrackKind, TransitionKind } from "@/types/timeline";
 
 const TRANSITION_LABELS: Record<TransitionKind, string> = {
@@ -157,6 +158,7 @@ export function TimelineClip({
     const span = (viewport[1] - viewport[0]) * total;
     if (span <= 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
+    useEditorStore.getState().beginDragSnapshot();
     dragRef.current = {
       startClientX: e.clientX,
       startSec: start,
@@ -203,7 +205,11 @@ export function TimelineClip({
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    if (d && !d.moved && onClick) onClick();
+    if (d?.moved) {
+      useEditorStore.getState().endDragSnapshot();
+    } else if (d && !d.moved && onClick) {
+      onClick();
+    }
   }
 
   function handleClick(e: React.MouseEvent<HTMLButtonElement>) {

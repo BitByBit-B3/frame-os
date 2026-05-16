@@ -232,7 +232,7 @@ function TrackHeader({
       >
         {trackId}
       </span>
-      {sub ? (
+      {sub && !(isAudio && height >= 36) ? (
         <span className="flex-1 truncate text-[9px] text-fg-subtle">{sub}</span>
       ) : (
         <span className="flex-1" />
