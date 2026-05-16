@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Captions, Sparkles, Film, ChevronDown } from "lucide-react";
 import { Switch } from "@/components/atoms/Switch";
 import { Swatch } from "@/components/atoms/Swatch";
@@ -39,6 +39,16 @@ function findFirstCaption(timeline: ReturnType<typeof useEditorStore.getState>["
   return null;
 }
 
+function findAllCaptions(timeline: ReturnType<typeof useEditorStore.getState>["timeline"]): readonly Caption[] {
+  if (!timeline) return [];
+  for (const track of timeline.tracks) {
+    if (track.kind === "captions" && track.captions && track.captions.length > 0) {
+      return track.captions;
+    }
+  }
+  return [];
+}
+
 const STYLE_OPTIONS: ReadonlyArray<{ id: Caption["style"]; label: string }> = [
   { id: "default", label: "Default" },
   { id: "highlight", label: "Highlight" },
@@ -58,9 +68,11 @@ export function CaptionsMode() {
   const [perWord, setPerWord] = useState(true);
   const [highlight, setHighlight] = useState<string>("#ffd60a");
   const playhead = useEditorStore((s) => s.playhead);
+  const isPlaying = useEditorStore((s) => s.isPlaying);
   const timeline = useEditorStore((s) => s.timeline);
   const setCaptionStyle = useEditorStore((s) => s.setCaptionStyle);
   const applyStyleToAll = useEditorStore((s) => s.applyStyleToAll);
+  const assets = useEditorStore((s) => s.assets);
   const paletteSlot = clipPaletteAt(7);
 
   const activePreset = STYLES.find((s) => s.id === active) ?? STYLES[0];
@@ -76,12 +88,85 @@ export function CaptionsMode() {
   };
 
   const firstCaption = useMemo(() => findFirstCaption(timeline), [timeline]);
-  const captionText = firstCaption?.text ?? "";
+  const allCaptions = useMemo(() => findAllCaptions(timeline), [timeline]);
+
+  const activeCaption = useMemo(() => {
+    return allCaptions.find((c) => playhead >= c.start && playhead < c.end) ?? null;
+  }, [allCaptions, playhead]);
+
+  const previewCaption = activeCaption ?? firstCaption;
+  const captionText = previewCaption?.text ?? "";
+  const captionStyleKind: Caption["style"] = previewCaption?.style ?? "default";
   const firstCaptionStyle: Caption["style"] = firstCaption?.style ?? "default";
   const wordTimings = useMemo(() => buildWordTimings(captionText), [captionText]);
   const words = captionText.trim().split(/\s+/).filter(Boolean);
-  const highlightWordIdx = words.length > 0 ? Math.floor(words.length / 2) : -1;
+
+  const captionProgress = useMemo(() => {
+    if (!activeCaption) return 0.5;
+    const dur = Math.max(0.001, activeCaption.end - activeCaption.start);
+    return Math.max(0, Math.min(1, (playhead - activeCaption.start) / dur));
+  }, [activeCaption, playhead]);
+
+  const highlightWordIdx = words.length > 0
+    ? Math.min(words.length - 1, Math.floor(captionProgress * words.length))
+    : -1;
   const styledMidWord = words[highlightWordIdx] ?? "";
+
+  const previewClip = useMemo(() => {
+    if (!timeline) return null;
+    for (const track of timeline.tracks) {
+      if (track.kind !== "video") continue;
+      const found = track.clips?.find(
+        (c) => playhead >= c.start && playhead < c.start + (c.out - c.in),
+      );
+      if (found) return found;
+      const first = track.clips?.[0];
+      if (first) return first;
+    }
+    return null;
+  }, [timeline, playhead]);
+
+  const previewAssetId = previewClip?.source ?? assets[0]?.id ?? null;
+  const previewAsset = previewAssetId
+    ? assets.find((a) => a.id === previewAssetId) ?? null
+    : null;
+  const previewUrl = previewAsset?.signedUrl ?? "";
+
+  const previewSeek = useMemo(() => {
+    if (!previewClip) return playhead;
+    if (
+      playhead >= previewClip.start &&
+      playhead < previewClip.start + (previewClip.out - previewClip.in)
+    ) {
+      return previewClip.in + (playhead - previewClip.start);
+    }
+    return previewClip.in;
+  }, [previewClip, playhead]);
+
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (Math.abs(v.currentTime - previewSeek) > 0.15) {
+      try {
+        v.currentTime = previewSeek;
+      } catch {
+        void 0;
+      }
+    }
+  }, [previewSeek, previewUrl]);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (isPlaying) {
+      const p = v.play();
+      if (p && typeof p.catch === "function") p.catch(() => void 0);
+    } else {
+      v.pause();
+    }
+  }, [isPlaying, previewUrl]);
 
   return (
     <div className="grid h-full min-h-0 grid-cols-[220px_1fr_240px] gap-px bg-hairline">
@@ -182,35 +267,41 @@ export function CaptionsMode() {
             className="relative h-full max-w-full overflow-hidden"
             style={{
               aspectRatio: "9 / 16",
-              background: `linear-gradient(155deg, ${paletteSlot[0]}, ${paletteSlot[1]} 50%, ${paletteSlot[2]})`,
+              background: previewUrl
+                ? "#000"
+                : `linear-gradient(155deg, ${paletteSlot[0]}, ${paletteSlot[1]} 50%, ${paletteSlot[2]})`,
             }}
           >
-            <div
-              className="absolute"
-              style={{
-                bottom: "15%",
-                left: "50%",
-                width: "60%",
-                aspectRatio: 1,
-                background:
-                  "radial-gradient(ellipse at 50% 30%, rgba(0,0,0,0.45), transparent 65%)",
-                transform: "translateX(-50%)",
-                pointerEvents: "none",
-              }}
-            />
+            {previewUrl ? (
+              <video
+                ref={videoRef}
+                src={previewUrl}
+                muted
+                playsInline
+                preload="auto"
+                className="absolute inset-0 size-full object-cover"
+                onLoadedMetadata={(e) => {
+                  try {
+                    e.currentTarget.currentTime = previewSeek;
+                  } catch {
+                    void 0;
+                  }
+                }}
+              />
+            ) : null}
             <div
               className="pointer-events-none absolute inset-0"
               style={{
                 background:
-                  "radial-gradient(ellipse at 50% 50%, transparent 30%, rgba(0,0,0,0.45) 100%)",
+                  "radial-gradient(ellipse at 50% 50%, transparent 35%, rgba(0,0,0,0.55) 100%)",
               }}
             />
-            {firstCaption ? (
+            {previewCaption ? (
               <div
                 className="absolute flex justify-center text-center"
                 style={{ left: 12, right: 12, bottom: "22%" }}
               >
-                {firstCaptionStyle === "bg" ? (
+                {captionStyleKind === "bg" ? (
                   <div
                     style={{
                       fontFamily: "Inter",
@@ -242,7 +333,10 @@ export function CaptionsMode() {
                     }}
                   >
                     {words.map((w, i) => {
-                      if (i === highlightWordIdx && styledMidWord) {
+                      const isHighlighted = perWord
+                        ? i === highlightWordIdx && styledMidWord
+                        : i === highlightWordIdx && styledMidWord;
+                      if (isHighlighted) {
                         return (
                           <span key={i}>
                             <span
@@ -253,6 +347,7 @@ export function CaptionsMode() {
                                 WebkitTextStroke: "0",
                                 display: "inline-block",
                                 transform: bounce ? "rotate(-1.5deg) scale(1.05)" : "none",
+                                transition: "transform 90ms ease-out",
                               }}
                             >
                               {w}
@@ -273,7 +368,7 @@ export function CaptionsMode() {
                 <div
                   className="rounded-sm bg-black/40 px-3 py-1.5 font-mono text-[10px] text-white/70"
                 >
-                  no captions yet
+                  no captions at playhead
                 </div>
               </div>
             )}
@@ -296,7 +391,12 @@ export function CaptionsMode() {
             )}
             <div
               className="absolute top-2 left-2.5 font-mono text-[9px]"
-              style={{ color: "rgba(255,255,255,0.55)" }}
+              style={{
+                color: "rgba(255,255,255,0.85)",
+                background: "rgba(0,0,0,0.55)",
+                padding: "2px 6px",
+                borderRadius: 3,
+              }}
             >
               9:16 - {fmtTC(playhead)}
             </div>
