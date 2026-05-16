@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { useEditorStore } from "@/stores/editor-store";
+import type { CrewStreamEvent, CrewRoleName, CrewPlanStep } from "@/types/crew";
 
 const DEFAULT_BACKEND_URL = "http://localhost:30080";
 
@@ -238,6 +239,117 @@ export async function* streamChat(args: ChatStreamArgs): AsyncIterator<ChatStrea
   }
 }
 
+interface CrewStreamArgs {
+  messages: Array<{ role: string; content: string }>;
+  timeline?: unknown;
+  assetId?: string | null;
+}
+
+export async function* streamCrew(
+  args: CrewStreamArgs,
+): AsyncIterator<CrewStreamEvent> {
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/crew`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+        ...authHeaders(),
+      },
+      body: JSON.stringify({
+        messages: args.messages,
+        timeline: args.timeline ?? null,
+        asset_id: args.assetId ?? null,
+      }),
+    });
+  } catch (err) {
+    throw new Error(
+      `network error reaching ${baseUrl}/crew (cors/csp/webview?): ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    throw new Error(`crew ${response.status}: ${text || response.statusText}`);
+  }
+  if (!response.body) {
+    throw new Error("crew returned no body (webview streaming unsupported?)");
+  }
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true });
+    const events = buffer.split("\n\n");
+    buffer = events.pop() ?? "";
+    for (const event of events) {
+      const lines = event.split("\n");
+      const eventName = lines.find((l) => l.startsWith("event: "))?.slice(7);
+      const dataLine = lines.find((l) => l.startsWith("data: "));
+      if (!dataLine || !eventName) continue;
+      let json: Record<string, unknown>;
+      try {
+        json = JSON.parse(dataLine.slice(6)) as Record<string, unknown>;
+      } catch {
+        continue;
+      }
+      const parsed = parseCrewEvent(eventName, json);
+      if (parsed) yield parsed;
+      if (parsed?.type === "crew-done") return;
+    }
+  }
+}
+
+function parseCrewEvent(
+  eventName: string,
+  payload: Record<string, unknown>,
+): CrewStreamEvent | null {
+  switch (eventName) {
+    case "provider":
+      return { type: "provider", provider: String(payload.name ?? "") };
+    case "agent-start":
+      return {
+        type: "agent-start",
+        role: String(payload.role ?? "") as CrewRoleName,
+        label: String(payload.label ?? ""),
+        goal: String(payload.goal ?? ""),
+      };
+    case "agent-thinking":
+      return {
+        type: "agent-thinking",
+        role: String(payload.role ?? "") as CrewRoleName,
+        delta: String(payload.delta ?? ""),
+      };
+    case "tool-call": {
+      const tc = (payload.tool_call ?? {}) as Record<string, unknown>;
+      return {
+        type: "tool-call",
+        role: String(payload.role ?? "") as CrewRoleName,
+        toolCall: {
+          id: String(tc.id ?? crypto.randomUUID()),
+          name: String(tc.name ?? ""),
+          arguments: (tc.arguments ?? {}) as Record<string, unknown>,
+        },
+      };
+    }
+    case "agent-done":
+      return {
+        type: "agent-done",
+        role: String(payload.role ?? "") as CrewRoleName,
+        summary: String(payload.summary ?? ""),
+        plan: Array.isArray(payload.plan)
+          ? (payload.plan as CrewPlanStep[])
+          : undefined,
+      };
+    case "crew-done":
+      return { type: "crew-done", summary: String(payload.summary ?? "") };
+    default:
+      return null;
+  }
+}
+
 export const apiClient = {
   baseUrl,
   health: () => getJSON("/health", HealthSchema),
@@ -268,4 +380,5 @@ export const apiClient = {
       SearchResponseSchema,
     ),
   streamChat,
+  streamCrew,
 };

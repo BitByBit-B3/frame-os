@@ -1,9 +1,19 @@
 import { useState } from "react";
-import { Sparkles, Send, Loader2, Wrench } from "lucide-react";
+import {
+  Sparkles,
+  Send,
+  Loader2,
+  Wrench,
+  Brain,
+  Scissors,
+  Type,
+  Users,
+} from "lucide-react";
 import { apiClient, type ToolCallEvent } from "@/lib/api";
 import { useEditorStore } from "@/stores/editor-store";
 import { AutoEditModal } from "./AutoEditModal";
 import type { Timeline } from "@/types/timeline";
+import type { CrewRoleName } from "@/types/crew";
 
 interface ToolCallLog {
   id: string;
@@ -13,12 +23,40 @@ interface ToolCallLog {
   message?: string;
 }
 
+interface AgentCard {
+  id: string;
+  role: CrewRoleName;
+  label: string;
+  goal: string;
+  thinking: string;
+  summary?: string;
+  toolCalls: ToolCallLog[];
+  done: boolean;
+}
+
 interface ChatMessage {
   id: string;
   role: "user" | "assistant";
   text: string;
   provider?: string;
   toolCalls?: ToolCallLog[];
+  agentCards?: AgentCard[];
+  crewSummary?: string;
+}
+
+function findLastCardIndex(cards: AgentCard[], role: CrewRoleName): number {
+  for (let i = cards.length - 1; i >= 0; i--) {
+    const card = cards[i];
+    if (card && card.role === role) return i;
+  }
+  return -1;
+}
+
+function AgentIcon({ role }: { role: CrewRoleName }) {
+  if (role === "planner") return <Brain className="size-3.5" />;
+  if (role === "editor") return <Scissors className="size-3.5" />;
+  if (role === "captioner") return <Type className="size-3.5" />;
+  return <Users className="size-3.5" />;
 }
 
 export function ChatPanel() {
@@ -26,6 +64,7 @@ export function ChatPanel() {
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [autoEditOpen, setAutoEditOpen] = useState(false);
+  const [agenticMode, setAgenticMode] = useState(false);
 
   const timeline = useEditorStore((s) => s.timeline);
   const activeAssetId = useEditorStore((s) => s.activeAssetId);
@@ -166,6 +205,135 @@ export function ChatPanel() {
     }
   }
 
+  async function runCrew(
+    text: string,
+    history: Array<{ role: string; content: string }>,
+  ): Promise<void> {
+    const assistantId = crypto.randomUUID();
+    setMessages((m) => [
+      ...m,
+      {
+        id: assistantId,
+        role: "assistant",
+        text: "spinning up the crew...",
+        agentCards: [],
+      },
+    ]);
+
+    try {
+      const stream = apiClient.streamCrew({
+        messages: history,
+        timeline: timeline ?? undefined,
+        assetId: activeAssetId,
+      });
+      let provider: string | undefined;
+      while (true) {
+        const next = await stream.next();
+        if (next.done) break;
+        const event = next.value;
+        if (event.type === "provider") {
+          provider = event.provider;
+          setMessages((m) =>
+            m.map((msg) =>
+              msg.id === assistantId ? { ...msg, provider } : msg,
+            ),
+          );
+        } else if (event.type === "agent-start") {
+          const card: AgentCard = {
+            id: crypto.randomUUID(),
+            role: event.role,
+            label: event.label,
+            goal: event.goal,
+            thinking: "",
+            toolCalls: [],
+            done: false,
+          };
+          setMessages((m) =>
+            m.map((msg) =>
+              msg.id === assistantId
+                ? {
+                    ...msg,
+                    text: `crew running (${event.label})...`,
+                    agentCards: [...(msg.agentCards ?? []), card],
+                  }
+                : msg,
+            ),
+          );
+        } else if (event.type === "agent-thinking") {
+          setMessages((m) =>
+            m.map((msg) => {
+              if (msg.id !== assistantId) return msg;
+              const cards = msg.agentCards ?? [];
+              const lastIndex = findLastCardIndex(cards, event.role);
+              const target = cards[lastIndex];
+              if (!target) return msg;
+              const next = cards.slice();
+              next[lastIndex] = {
+                ...target,
+                thinking: target.thinking + event.delta,
+              };
+              return { ...msg, agentCards: next };
+            }),
+          );
+        } else if (event.type === "tool-call") {
+          const log = executeToolCall(event.toolCall);
+          setMessages((m) =>
+            m.map((msg) => {
+              if (msg.id !== assistantId) return msg;
+              const cards = msg.agentCards ?? [];
+              const lastIndex = findLastCardIndex(cards, event.role);
+              const target = cards[lastIndex];
+              if (!target) return msg;
+              const next = cards.slice();
+              next[lastIndex] = {
+                ...target,
+                toolCalls: [...target.toolCalls, log],
+              };
+              return { ...msg, agentCards: next };
+            }),
+          );
+        } else if (event.type === "agent-done") {
+          setMessages((m) =>
+            m.map((msg) => {
+              if (msg.id !== assistantId) return msg;
+              const cards = msg.agentCards ?? [];
+              const lastIndex = findLastCardIndex(cards, event.role);
+              const target = cards[lastIndex];
+              if (!target) return msg;
+              const next = cards.slice();
+              next[lastIndex] = {
+                ...target,
+                summary: event.summary,
+                done: true,
+              };
+              return { ...msg, agentCards: next };
+            }),
+          );
+        } else if (event.type === "crew-done") {
+          setMessages((m) =>
+            m.map((msg) =>
+              msg.id === assistantId
+                ? { ...msg, text: event.summary, crewSummary: event.summary }
+                : msg,
+            ),
+          );
+          break;
+        }
+      }
+    } catch (err) {
+      setMessages((m) =>
+        m.map((msg) =>
+          msg.id === assistantId
+            ? {
+                ...msg,
+                text: `[crew error] ${err instanceof Error ? err.message : String(err)}`,
+              }
+            : msg,
+        ),
+      );
+    }
+  }
+
   async function send() {
     const text = input.trim();
     if (!text || streaming) return;
@@ -197,16 +365,25 @@ export function ChatPanel() {
       return;
     }
 
+    const history = [
+      ...messages.map((m) => ({ role: m.role, content: m.text })),
+      { role: "user" as const, content: text },
+    ];
+
+    if (agenticMode) {
+      try {
+        await runCrew(text, history);
+      } finally {
+        setStreaming(false);
+      }
+      return;
+    }
+
     const assistantId = crypto.randomUUID();
     setMessages((m) => [
       ...m,
       { id: assistantId, role: "assistant", text: "", toolCalls: [] },
     ]);
-
-    const history = [
-      ...messages.map((m) => ({ role: m.role, content: m.text })),
-      { role: "user" as const, content: text },
-    ];
 
     try {
       const stream = apiClient.streamChat({
@@ -273,14 +450,34 @@ export function ChatPanel() {
           <h2 className="text-xs font-medium uppercase tracking-wide text-on-surface-variant">
             Chat
           </h2>
-          <button
-            type="button"
-            onClick={() => setAutoEditOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-sm bg-primary px-3 py-1 text-xs font-semibold text-on-primary transition-colors duration-short4 ease-emphasized hover:bg-primary/90"
-          >
-            <Sparkles className="size-3" />
-            Auto-Edit
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setAgenticMode((v) => !v)}
+              aria-pressed={agenticMode}
+              title={
+                agenticMode
+                  ? "agentic mode on — planner + specialists"
+                  : "agentic mode off — single chat agent"
+              }
+              className={
+                agenticMode
+                  ? "inline-flex items-center gap-1.5 rounded-sm bg-accent-strong/20 px-2 py-1 text-[11px] font-semibold text-on-surface ring-1 ring-accent-strong/40"
+                  : "inline-flex items-center gap-1.5 rounded-sm bg-surface-container-high px-2 py-1 text-[11px] font-medium text-on-surface-variant hover:bg-surface-container-highest"
+              }
+            >
+              <Users className="size-3" />
+              Crew
+            </button>
+            <button
+              type="button"
+              onClick={() => setAutoEditOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-sm bg-primary px-3 py-1 text-xs font-semibold text-on-primary transition-colors duration-short4 ease-emphasized hover:bg-primary/90"
+            >
+              <Sparkles className="size-3" />
+              Auto-Edit
+            </button>
+          </div>
         </div>
 
         <div className="min-h-0 flex-1 space-y-2 overflow-auto p-3 text-sm">
@@ -328,6 +525,49 @@ export function ChatPanel() {
                       {tc.name}
                     </span>
                     <span className="ml-2 opacity-70">{tc.message}</span>
+                  </div>
+                ))}
+                {msg.agentCards?.map((card) => (
+                  <div
+                    key={card.id}
+                    className="rounded-md border border-outline-variant bg-surface-container px-3 py-2"
+                  >
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-on-surface-variant">
+                      <AgentIcon role={card.role} />
+                      <span>{card.label}</span>
+                      {!card.done && (
+                        <Loader2 className="size-3 animate-spin opacity-60" />
+                      )}
+                    </div>
+                    <div className="mt-1 text-[12px] text-on-surface-variant">
+                      goal: {card.goal}
+                    </div>
+                    {card.thinking && (
+                      <div className="mt-1 whitespace-pre-wrap text-[12px] text-on-surface opacity-80">
+                        {card.thinking}
+                      </div>
+                    )}
+                    {card.summary && card.summary !== card.thinking && (
+                      <div className="mt-1 text-[12px] text-on-surface">
+                        {card.summary}
+                      </div>
+                    )}
+                    {card.toolCalls.map((tc) => (
+                      <div
+                        key={tc.id}
+                        className={
+                          tc.ok
+                            ? "mt-1 rounded-sm border border-accent-strong/30 bg-accent-strong/10 px-2 py-1 font-mono text-[11px] text-on-surface"
+                            : "mt-1 rounded-sm border border-error/30 bg-error-container/40 px-2 py-1 font-mono text-[11px] text-on-error-container"
+                        }
+                      >
+                        <span className="inline-flex items-center gap-1">
+                          <Wrench className="size-3" />
+                          {tc.name}
+                        </span>
+                        <span className="ml-2 opacity-70">{tc.message}</span>
+                      </div>
+                    ))}
                   </div>
                 ))}
               </div>

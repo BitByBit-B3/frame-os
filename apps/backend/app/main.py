@@ -11,6 +11,7 @@ from app.api import (
     assets,
     auto_edit,
     chat,
+    crew,
     export,
     health,
     index_video,
@@ -86,6 +87,7 @@ app.include_router(assets.router)
 app.include_router(analysis.router)
 app.include_router(auto_edit.router)
 app.include_router(chat.router)
+app.include_router(crew.router)
 app.include_router(export.router)
 app.include_router(transcribe.router)
 app.include_router(index_video.router)
