@@ -3,6 +3,7 @@ import { Sparkles, Send, Loader2, Wrench } from "lucide-react";
 import { apiClient, type ToolCallEvent } from "@/lib/api";
 import { useEditorStore } from "@/stores/editor-store";
 import { AutoEditModal } from "./AutoEditModal";
+import type { Timeline } from "@/types/timeline";
 
 interface ToolCallLog {
   id: string;
@@ -28,69 +29,126 @@ export function ChatPanel() {
 
   const timeline = useEditorStore((s) => s.timeline);
   const activeAssetId = useEditorStore((s) => s.activeAssetId);
+  const setTimeline = useEditorStore((s) => s.setTimeline);
   const trimClip = useEditorStore((s) => s.trimClip);
   const deleteClip = useEditorStore((s) => s.deleteClip);
   const addCaption = useEditorStore((s) => s.addCaption);
 
+  function clipExists(id: string): boolean {
+    const t = useEditorStore.getState().timeline;
+    if (!t) return false;
+    return t.tracks.some((tr) =>
+      (tr.clips ?? []).some((c) => c.id === id),
+    );
+  }
+
   function executeToolCall(call: ToolCallEvent): ToolCallLog {
     const args = call.arguments;
+    const base = { id: call.id, name: call.name, arguments: args };
     try {
       switch (call.name) {
         case "trim_clip": {
           const clipId = String(args.clip_id ?? "");
           const inS = Number(args.in_seconds ?? 0);
           const outS = Number(args.out_seconds ?? 0);
+          if (!clipExists(clipId)) {
+            return {
+              ...base,
+              ok: false,
+              message: `no clip "${clipId}" in timeline — run Auto-Edit first`,
+            };
+          }
           trimClip(clipId, inS, outS);
           return {
-            id: call.id,
-            name: call.name,
-            arguments: args,
+            ...base,
             ok: true,
             message: `trimmed ${clipId} to ${inS.toFixed(2)}-${outS.toFixed(2)}s`,
           };
         }
         case "delete_clip": {
           const clipId = String(args.clip_id ?? "");
+          if (!clipExists(clipId)) {
+            return {
+              ...base,
+              ok: false,
+              message: `no clip "${clipId}" in timeline`,
+            };
+          }
           deleteClip(clipId);
-          return {
-            id: call.id,
-            name: call.name,
-            arguments: args,
-            ok: true,
-            message: `deleted ${clipId}`,
-          };
+          return { ...base, ok: true, message: `deleted ${clipId}` };
         }
         case "add_caption": {
+          if (!useEditorStore.getState().timeline) {
+            return {
+              ...base,
+              ok: false,
+              message: "no timeline — run Auto-Edit first",
+            };
+          }
           const text = String(args.text ?? "");
           const start = Number(args.start ?? 0);
           const end = Number(args.end ?? 0);
-          const style = (String(args.style ?? "default") as "default" | "highlight" | "viral");
+          const style = String(args.style ?? "default") as
+            | "default"
+            | "highlight"
+            | "viral";
           addCaption({ text, start, end, style });
           return {
-            id: call.id,
-            name: call.name,
-            arguments: args,
+            ...base,
             ok: true,
-            message: `caption "${text}" at ${start.toFixed(2)}-${end.toFixed(2)}s`,
+            message: `caption "${text}" @ ${start.toFixed(2)}-${end.toFixed(2)}s`,
           };
         }
         default:
-          return {
-            id: call.id,
-            name: call.name,
-            arguments: args,
-            ok: false,
-            message: `unknown tool: ${call.name}`,
-          };
+          return { ...base, ok: false, message: `unknown tool: ${call.name}` };
       }
     } catch (err) {
       return {
-        id: call.id,
-        name: call.name,
-        arguments: args,
+        ...base,
         ok: false,
         message: err instanceof Error ? err.message : String(err),
       };
+    }
+  }
+
+  async function runAutoEditInline(goal: string): Promise<boolean> {
+    if (!activeAssetId) return false;
+    setMessages((m) => [
+      ...m,
+      {
+        id: crypto.randomUUID(),
+        role: "assistant",
+        text: "building timeline...",
+      },
+    ]);
+    try {
+      const response = await apiClient.autoEdit(activeAssetId, goal);
+      const t = response.timeline as unknown as Timeline;
+      setTimeline(t);
+      const tracks = t.tracks?.length ?? 0;
+      const clips = t.tracks?.reduce(
+        (n, tr) => n + (tr.clips?.length ?? 0),
+        0,
+      ) ?? 0;
+      setMessages((m) => [
+        ...m.slice(0, -1),
+        {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          text: `timeline built: ${t.duration.toFixed(1)}s, ${tracks} tracks, ${clips} clips${response.stubbed ? " (stub mode, no Gemini key)" : ""}. ask me to refine.`,
+        },
+      ]);
+      return true;
+    } catch (err) {
+      setMessages((m) => [
+        ...m.slice(0, -1),
+        {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          text: `[auto-edit failed] ${err instanceof Error ? err.message : String(err)}`,
+        },
+      ]);
+      return false;
     }
   }
 
@@ -99,11 +157,35 @@ export function ChatPanel() {
     if (!text || streaming) return;
     setInput("");
 
-    const userId = crypto.randomUUID();
+    setMessages((m) => [
+      ...m,
+      { id: crypto.randomUUID(), role: "user", text },
+    ]);
+
+    setStreaming(true);
+
+    if (!timeline && activeAssetId) {
+      await runAutoEditInline(text);
+      setStreaming(false);
+      return;
+    }
+
+    if (!timeline && !activeAssetId) {
+      setMessages((m) => [
+        ...m,
+        {
+          id: crypto.randomUUID(),
+          role: "assistant",
+          text: "upload and select a video first.",
+        },
+      ]);
+      setStreaming(false);
+      return;
+    }
+
     const assistantId = crypto.randomUUID();
     setMessages((m) => [
       ...m,
-      { id: userId, role: "user", text },
       { id: assistantId, role: "assistant", text: "", toolCalls: [] },
     ]);
 
@@ -112,7 +194,6 @@ export function ChatPanel() {
       { role: "user" as const, content: text },
     ];
 
-    setStreaming(true);
     try {
       const stream = apiClient.streamChat({
         messages: history,
@@ -162,6 +243,12 @@ export function ChatPanel() {
     }
   }
 
+  const placeholder = !activeAssetId
+    ? "upload + select a video first"
+    : !timeline
+    ? 'try: "make a 15s viral short" or "highlight the best 10s"'
+    : 'try: "trim clip c0 to 2-6s" or "delete clip c1"';
+
   return (
     <>
       <div className="flex h-full flex-col">
@@ -181,9 +268,16 @@ export function ChatPanel() {
 
         <div className="min-h-0 flex-1 space-y-2 overflow-auto p-3 text-sm">
           {messages.length === 0 ? (
-            <p className="text-on-surface-variant/60">
-              drop a video, click Auto-Edit, then ask me to refine clips.
-            </p>
+            <div className="space-y-2 text-on-surface-variant">
+              <p className="opacity-70">
+                tip: just type what you want and i'll build a timeline.
+              </p>
+              <ul className="list-disc pl-4 text-[11px] opacity-50">
+                <li>"make a 15s viral short"</li>
+                <li>"highlight the best 10 seconds"</li>
+                <li>"3 punchy clips with captions"</li>
+              </ul>
+            </div>
           ) : (
             messages.map((msg) => (
               <div key={msg.id} className="space-y-1">
@@ -230,9 +324,9 @@ export function ChatPanel() {
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
-              if ((e.metaKey || e.ctrlKey) && e.key === "Enter") send();
+              if (e.key === "Enter") send();
             }}
-            placeholder='try: "trim clip c0 to 2-6s" or "delete clip c1"'
+            placeholder={placeholder}
             disabled={streaming}
             className="min-w-0 flex-1 rounded-md border border-outline-variant bg-surface px-3 py-2 text-sm placeholder:text-on-surface-variant/50 focus:border-primary focus:outline-none disabled:opacity-50"
           />
