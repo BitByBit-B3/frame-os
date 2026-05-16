@@ -59,7 +59,10 @@ function ignoreBackendFailure(): void {
 }
 
 function openExistingProjectPlaceholder(): void {
-  return;
+  if (typeof window === "undefined") return;
+  window.alert(
+    "Opening .frameos / .fcpxml / .xml files is coming soon. For now, start a new project and drop your footage.",
+  );
 }
 
 export function Splash() {
@@ -80,6 +83,7 @@ export function Splash() {
   const [pendingDelete, setPendingDelete] = useState<Project | null>(null);
   const [pendingDeleteAll, setPendingDeleteAll] = useState(false);
   const [bulkDeleting, setBulkDeleting] = useState(false);
+  const [infoModal, setInfoModal] = useState<null | "settings" | "docs" | "about">(null);
 
   useEffect(() => {
     if (!openMenuId) return;
@@ -226,6 +230,7 @@ export function Splash() {
         <button
           type="button"
           title="Settings"
+          onClick={() => setInfoModal("settings")}
           className="grid size-6 place-items-center rounded-sm text-fg-muted transition-colors hover:bg-panel-3 hover:text-fg-strong"
         >
           <Settings className="size-3" />
@@ -282,19 +287,37 @@ export function Splash() {
           </div>
 
           <div className="mt-auto flex gap-3 text-[10px] text-fg-subtle">
-            <button type="button" className="transition-colors hover:text-fg-default">
+            <button
+              type="button"
+              onClick={() => setInfoModal("settings")}
+              className="transition-colors hover:text-fg-default"
+            >
               Settings
             </button>
             <span>·</span>
-            <button type="button" className="transition-colors hover:text-fg-default">
+            <button
+              type="button"
+              onClick={() => setInfoModal("docs")}
+              className="transition-colors hover:text-fg-default"
+            >
               Docs
             </button>
             <span>·</span>
-            <button type="button" className="transition-colors hover:text-fg-default">
+            <button
+              type="button"
+              onClick={() => setInfoModal("about")}
+              className="transition-colors hover:text-fg-default"
+            >
               About
             </button>
             <span>·</span>
-            <button type="button" className="transition-colors hover:text-fg-default">
+            <button
+              type="button"
+              onClick={() => {
+                if (typeof window !== "undefined") window.close();
+              }}
+              className="transition-colors hover:text-fg-default"
+            >
               Quit
             </button>
           </div>
@@ -486,6 +509,41 @@ export function Splash() {
                   <Trash2 className="size-3" />
                 )}
                 Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {infoModal && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-black/60"
+          onClick={() => setInfoModal(null)}
+        >
+          <div
+            className="w-[420px] rounded-sm border border-hairline bg-panel-2 p-4 text-[12px]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-2 font-semibold text-fg-strong">
+              {infoModal === "settings" && "Settings"}
+              {infoModal === "docs" && "Docs"}
+              {infoModal === "about" && "About FrameOS"}
+            </div>
+            <div className="mb-4 whitespace-pre-line text-[11px] leading-relaxed text-fg-muted">
+              {infoModal === "settings" &&
+                "Provider, theme, and keyboard shortcuts will live here. Use the status bar provider toggle in the editor for now."}
+              {infoModal === "docs" &&
+                "Docs are in the repo at docs/PLAN.md, docs/DESIGN.md, and docs/DEMO.md. A full in-app docs panel is on the roadmap."}
+              {infoModal === "about" &&
+                "FrameOS v0.1.0\nChat-first AI video editor.\nBuilt for the Anthropic + Gemini hackathon."}
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setInfoModal(null)}
+                className="inline-flex h-6 items-center rounded-sm bg-panel-3 px-2 text-[11px] text-fg-default hover:bg-panel-4"
+              >
+                Close
               </button>
             </div>
           </div>

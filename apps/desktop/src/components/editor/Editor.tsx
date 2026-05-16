@@ -40,6 +40,7 @@ export function Editor() {
   const [healthError, setHealthError] = useState<string | null>(null);
   const [exportError, setExportError] = useState<string | null>(null);
   const [rightTab, setRightTab] = useState<"chat" | "inspector" | "effects">("chat");
+  const [historyOpen, setHistoryOpen] = useState(false);
   const activeAssetId = useEditorStore((s) => s.activeAssetId);
   const timeline = useEditorStore((s) => s.timeline);
   const workspace = useEditorStore((s) => s.workspace);
@@ -448,6 +449,8 @@ export function Editor() {
               tab={rightTab}
               setTab={setRightTab}
               pinnedCount={pinnedRefs.length}
+              historyOpen={historyOpen}
+              setHistoryOpen={setHistoryOpen}
             />
           </aside>
 
@@ -477,12 +480,21 @@ function EditStage() {
   const pinRef = useEditorStore((s) => s.pinRef);
   const monitorView = useEditorStore((s) => s.monitorView);
   const setMonitorView = useEditorStore((s) => s.setMonitorView);
+  const setWorkspace = useEditorStore((s) => s.setWorkspace);
+  const [moreOpen, setMoreOpen] = useState(false);
   const hasTimeline = Boolean(timeline && timeline.tracks.length > 0);
   const programLabel = project?.name ?? "program";
   const sourceLabel = (assets.find((a) => a.id === activeAssetId)?.filename ?? "no source").replace(
     /\.[^.]+$/,
     "",
   );
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const close = () => setMoreOpen(false);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [moreOpen]);
 
   function handlePinMoment() {
     const playhead = useEditorStore.getState().playhead;
@@ -530,12 +542,64 @@ function EditStage() {
           Scopes
         </PanelTab>
         <div className="flex-1" />
-        <TBtn title="Settings">
+        <TBtn
+          title="Effect controls"
+          active={monitorView === "effects"}
+          onClick={() => setMonitorView("effects")}
+        >
           <Settings className="size-3" />
         </TBtn>
-        <TBtn title="More">
-          <MoreHorizontal className="size-3" />
-        </TBtn>
+        <div className="relative">
+          <TBtn
+            title="More"
+            active={moreOpen}
+            onClick={(e) => {
+              e?.stopPropagation();
+              setMoreOpen((v) => !v);
+            }}
+          >
+            <MoreHorizontal className="size-3" />
+          </TBtn>
+          {moreOpen && (
+            <div
+              className="absolute right-0 top-[26px] z-30 w-44 overflow-hidden rounded-sm border border-hairline bg-panel-2 py-1 shadow-lg"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <MoreMenuItem
+                onClick={() => {
+                  setMonitorView("split");
+                  setMoreOpen(false);
+                }}
+              >
+                Split view
+              </MoreMenuItem>
+              <MoreMenuItem
+                onClick={() => {
+                  setMonitorView("scopes");
+                  setMoreOpen(false);
+                }}
+              >
+                Scopes
+              </MoreMenuItem>
+              <MoreMenuItem
+                onClick={() => {
+                  setWorkspace("color");
+                  setMoreOpen(false);
+                }}
+              >
+                Open Color workspace
+              </MoreMenuItem>
+              <MoreMenuItem
+                onClick={() => {
+                  setWorkspace("captions");
+                  setMoreOpen(false);
+                }}
+              >
+                Open Captions workspace
+              </MoreMenuItem>
+            </div>
+          )}
+        </div>
       </div>
 
       {!hasTimeline ? (
@@ -649,9 +713,14 @@ interface RightRailProps {
   tab: "chat" | "inspector" | "effects";
   setTab: (next: "chat" | "inspector" | "effects") => void;
   pinnedCount: number;
+  historyOpen: boolean;
+  setHistoryOpen: (next: boolean) => void;
 }
 
-function RightRail({ tab, setTab, pinnedCount }: RightRailProps) {
+function RightRail({ tab, setTab, pinnedCount, historyOpen, setHistoryOpen }: RightRailProps) {
+  const recentActions = useEditorStore((s) => s.recentActions);
+  const clearRecentActions = useEditorStore((s) => s.clearRecentActions);
+  const history = useEditorStore((s) => s.history);
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-[26px] shrink-0 items-center gap-0 border-b border-hairline bg-panel px-1">
@@ -673,10 +742,49 @@ function RightRail({ tab, setTab, pinnedCount }: RightRailProps) {
           Effects
         </PanelTab>
         <div className="flex-1" />
-        <TBtn title="History">
+        <TBtn
+          title="History"
+          active={historyOpen}
+          onClick={() => setHistoryOpen(!historyOpen)}
+        >
           <History className="size-3" />
         </TBtn>
       </div>
+      {historyOpen && (
+        <div className="border-b border-hairline bg-panel-2 px-2.5 py-2 text-[10.5px]">
+          <div className="mb-1.5 flex items-center gap-2">
+            <span className="font-semibold uppercase tracking-wider text-fg-muted">History</span>
+            <span className="font-mono text-fg-subtle">
+              {history.past.length} undo · {history.future.length} redo
+            </span>
+            <div className="flex-1" />
+            <button
+              type="button"
+              onClick={() => clearRecentActions()}
+              className="inline-flex h-[18px] items-center rounded-sm bg-panel-3 px-1.5 text-[10px] text-fg-default hover:bg-panel-4"
+            >
+              Clear
+            </button>
+          </div>
+          {recentActions.length === 0 ? (
+            <div className="py-1 text-fg-subtle">No recent actions yet.</div>
+          ) : (
+            <ul className="flex flex-col gap-[2px]">
+              {recentActions.map((a) => (
+                <li
+                  key={a.id + a.at}
+                  className="flex items-center gap-2 font-mono text-fg-default"
+                >
+                  <span className="truncate">{a.label}</span>
+                  {a.shortcut && (
+                    <span className="ml-auto text-fg-subtle">{a.shortcut}</span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
       <div className="min-h-0 flex-1">
         {tab === "chat" && <ChatPanel />}
         {tab === "inspector" && <Inspector />}
@@ -712,7 +820,7 @@ function PanelTab({ active, onClick, children }: PanelTabProps) {
 interface TBtnProps {
   title?: string;
   active?: boolean;
-  onClick?: () => void;
+  onClick?: (e?: React.MouseEvent) => void;
   children: React.ReactNode;
 }
 
@@ -721,13 +829,30 @@ function TBtn({ title, active, onClick, children }: TBtnProps) {
     <button
       type="button"
       title={title}
-      onClick={onClick}
+      onClick={(e) => onClick?.(e)}
       className={cn(
         "grid h-[22px] w-[22px] place-items-center rounded-sm transition-colors",
         active
           ? "bg-accent-soft text-accent"
           : "text-fg-muted hover:bg-panel-3 hover:text-fg-strong",
       )}
+    >
+      {children}
+    </button>
+  );
+}
+
+interface MoreMenuItemProps {
+  onClick: () => void;
+  children: React.ReactNode;
+}
+
+function MoreMenuItem({ onClick, children }: MoreMenuItemProps) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex w-full items-center px-2.5 py-1 text-left text-[11px] text-fg-default transition-colors hover:bg-panel-3"
     >
       {children}
     </button>
@@ -747,37 +872,76 @@ const EFFECT_GROUPS: ReadonlyArray<EffectGroup> = [
 ];
 
 function EffectsList() {
+  const [search, setSearch] = useState("");
+  const setWorkspace = useEditorStore((s) => s.setWorkspace);
+  const pushRecentAction = useEditorStore((s) => s.pushRecentAction);
+
+  function pickEffect(name: string, isAi: boolean) {
+    if (isAi) {
+      window.dispatchEvent(
+        new CustomEvent("frameos:effect-picked", { detail: { name } }),
+      );
+      pushRecentAction({
+        id: `eff-${name}-${Date.now()}`,
+        label: `Add ${name}`,
+        icon: "sparkles",
+      });
+      return;
+    }
+    if (name.toLowerCase().includes("lumetri") || name.toLowerCase().includes("curves") || name.toLowerCase().includes("levels")) {
+      setWorkspace("color");
+    }
+    pushRecentAction({
+      id: `eff-${name}-${Date.now()}`,
+      label: `Add ${name}`,
+      icon: "sparkles",
+    });
+  }
+
+  const q = search.trim().toLowerCase();
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="border-b border-hairline px-2.5 py-2">
-        <div className="flex h-6 items-center gap-1.5 rounded-sm border border-hairline bg-input px-2 text-[11px] text-fg-subtle">
-          Search effects
-        </div>
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="Search effects"
+          className="flex h-6 w-full items-center rounded-sm border border-hairline bg-input px-2 text-[11px] text-fg-default outline-none placeholder:text-fg-subtle focus:border-accent"
+        />
       </div>
       <div className="nle-scroll min-h-0 flex-1 py-1.5">
-        {EFFECT_GROUPS.map((g) => (
-          <div key={g.name}>
-            <div className="px-2.5 pb-1 pt-2.5 text-[9.5px] font-semibold uppercase tracking-wider text-fg-subtle">
-              {g.name}
+        {EFFECT_GROUPS.map((g) => {
+          const items = q
+            ? g.items.filter((it) => it.toLowerCase().includes(q))
+            : g.items;
+          if (items.length === 0) return null;
+          return (
+            <div key={g.name}>
+              <div className="px-2.5 pb-1 pt-2.5 text-[9.5px] font-semibold uppercase tracking-wider text-fg-subtle">
+                {g.name}
+              </div>
+              {items.map((it) => {
+                const isAi = g.name.includes("AI");
+                return (
+                  <button
+                    key={it}
+                    type="button"
+                    onClick={() => pickEffect(it, isAi)}
+                    className="flex w-full cursor-pointer items-center gap-2 px-3 py-1 text-left text-[11px] text-fg-default transition-colors hover:bg-panel-2"
+                  >
+                    {isAi ? (
+                      <Sparkles className="size-3 text-gen" />
+                    ) : (
+                      <Zap className="size-3 text-fg-muted" />
+                    )}
+                    <span>{it}</span>
+                  </button>
+                );
+              })}
             </div>
-            {g.items.map((it) => {
-              const isAi = g.name.includes("AI");
-              return (
-                <div
-                  key={it}
-                  className="flex cursor-pointer items-center gap-2 px-3 py-1 text-[11px] text-fg-default transition-colors hover:bg-panel-2"
-                >
-                  {isAi ? (
-                    <Sparkles className="size-3 text-gen" />
-                  ) : (
-                    <Zap className="size-3 text-fg-muted" />
-                  )}
-                  <span>{it}</span>
-                </div>
-              );
-            })}
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

@@ -346,6 +346,7 @@ def stub_ffmpeg(monkeypatch: pytest.MonkeyPatch) -> AsyncMock:
         height: int = 720,
         fps: int = 30,
         captions: list[tuple[float, float, str]] | None = None,
+        caption_styles: list[str] | None = None,
     ) -> str:
         Path(output_path).write_bytes(b"\x00\x00\x00\x18ftypmp42fakeexport" + b"\x00" * 32)
         return output_path

@@ -171,10 +171,9 @@ def _xfade_kind_for(transition: str | None) -> str | None:
 
 
 def _run_ffmpeg(args: list[str]) -> None:
-    proc = subprocess.run(
+    proc = subprocess.run(  # noqa: S603
         args,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
+        capture_output=True,
         check=False,
     )
     if proc.returncode != 0:
@@ -470,13 +469,15 @@ def trim_and_concat(
         if isinstance(item, ClipSpec):
             specs.append(item)
         elif isinstance(item, dict):
+            raw_opacity = item.get("opacity")
+            raw_volume = item.get("volume")
             specs.append(
                 ClipSpec(
                     in_seconds=float(item.get("in_seconds", item.get("in", 0.0))),
                     out_seconds=float(item.get("out_seconds", item.get("out", 0.0))),
                     speed=float(item.get("speed", 1.0) or 1.0),
-                    opacity=float(item.get("opacity", 1.0) if item.get("opacity") is not None else 1.0),
-                    volume=float(item.get("volume", 1.0) if item.get("volume") is not None else 1.0),
+                    opacity=float(raw_opacity if raw_opacity is not None else 1.0),
+                    volume=float(raw_volume if raw_volume is not None else 1.0),
                     color=item.get("color"),
                     transition_in=item.get("transition_in"),
                     transition_out=item.get("transition_out"),

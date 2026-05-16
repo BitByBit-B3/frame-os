@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   SkipBack,
   SkipForward,
@@ -16,6 +17,8 @@ import { fmtTC } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 const STEP_SECONDS = 1;
+const SPEED_OPTIONS: ReadonlyArray<string> = ["0.25x", "0.5x", "1x", "1.5x", "2x"];
+const QUALITY_OPTIONS: ReadonlyArray<string> = ["Full", "Half", "Quarter", "Auto"];
 
 export function Transport() {
   const playhead = useEditorStore((s) => s.playhead);
@@ -27,6 +30,19 @@ export function Transport() {
   const outPoint = useEditorStore((s) => s.outPoint);
   const setInPoint = useEditorStore((s) => s.setInPoint);
   const setOutPoint = useEditorStore((s) => s.setOutPoint);
+  const [loopOn, setLoopOn] = useState(false);
+  const [audioScrubOn, setAudioScrubOn] = useState(true);
+  const [speed, setSpeed] = useState<string>("1x");
+  const [quality, setQuality] = useState<string>("Full");
+
+  function toggleFullscreen() {
+    if (typeof document === "undefined") return;
+    if (document.fullscreenElement) {
+      void document.exitFullscreen?.();
+    } else {
+      void document.documentElement.requestFullscreen?.();
+    }
+  }
 
   const duration = timeline?.duration ?? 0;
   const clamp = (n: number) => Math.max(0, Math.min(duration, n));
@@ -79,10 +95,18 @@ export function Transport() {
           <SkipForward className="size-3.5" />
         </JogButton>
         <span className="mx-1.5 h-[18px] w-px bg-hairline" />
-        <JogButton title="Loop">
+        <JogButton
+          title={loopOn ? "Loop on" : "Loop off"}
+          active={loopOn}
+          onClick={() => setLoopOn((v) => !v)}
+        >
           <Repeat className="size-3.5" />
         </JogButton>
-        <JogButton title="Audio scrub">
+        <JogButton
+          title={audioScrubOn ? "Audio scrub on" : "Audio scrub off"}
+          active={audioScrubOn}
+          onClick={() => setAudioScrubOn((v) => !v)}
+        >
           <Mic className="size-3.5" />
         </JogButton>
       </div>
@@ -116,21 +140,25 @@ export function Transport() {
 
       <div className="flex items-center gap-1">
         <span className="text-[10px] text-fg-muted">Speed</span>
-        <SelectButton>
-          1x
-          <ChevronDown className="size-2.5" />
-        </SelectButton>
+        <SelectButton
+          value={speed}
+          options={SPEED_OPTIONS}
+          onChange={setSpeed}
+          ariaLabel="Playback speed"
+        />
       </div>
 
       <div className="flex items-center gap-1">
         <span className="text-[10px] text-fg-muted">Q</span>
-        <SelectButton>
-          Full
-          <ChevronDown className="size-2.5" />
-        </SelectButton>
+        <SelectButton
+          value={quality}
+          options={QUALITY_OPTIONS}
+          onChange={setQuality}
+          ariaLabel="Preview quality"
+        />
       </div>
 
-      <JogButton title="Fullscreen">
+      <JogButton title="Fullscreen" onClick={toggleFullscreen}>
         <Maximize2 className="size-3.5" />
       </JogButton>
 
@@ -151,15 +179,21 @@ interface ChildButtonProps {
   children: React.ReactNode;
   onClick?: () => void;
   title?: string;
+  active?: boolean;
 }
 
-function JogButton({ children, onClick, title }: ChildButtonProps) {
+function JogButton({ children, onClick, title, active }: ChildButtonProps) {
   return (
     <button
       type="button"
       onClick={onClick}
       title={title}
-      className="grid h-6 w-6 place-items-center rounded-sm text-fg-muted transition-colors hover:bg-panel-3 hover:text-fg-default"
+      className={cn(
+        "grid h-6 w-6 place-items-center rounded-sm transition-colors",
+        active
+          ? "bg-accent-soft text-accent"
+          : "text-fg-muted hover:bg-panel-3 hover:text-fg-default",
+      )}
     >
       {children}
     </button>
@@ -188,13 +222,30 @@ function BracketButton({ children, title, onClick, active }: BracketButtonProps)
   );
 }
 
-function SelectButton({ children }: { children: React.ReactNode }) {
+interface SelectButtonProps {
+  value: string;
+  options: ReadonlyArray<string>;
+  onChange: (next: string) => void;
+  ariaLabel: string;
+}
+
+function SelectButton({ value, options, onChange, ariaLabel }: SelectButtonProps) {
   return (
-    <button
-      type="button"
-      className="inline-flex h-5 items-center gap-1 rounded-sm bg-panel-2 px-1.5 text-[10px] text-fg-default transition-colors hover:bg-panel-3"
-    >
-      {children}
-    </button>
+    <div className="relative inline-flex h-5 items-center gap-1 rounded-sm bg-panel-2 px-1.5 text-[10px] text-fg-default transition-colors hover:bg-panel-3">
+      <span>{value}</span>
+      <ChevronDown className="size-2.5" />
+      <select
+        aria-label={ariaLabel}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        className="absolute inset-0 cursor-pointer opacity-0"
+      >
+        {options.map((opt) => (
+          <option key={opt} value={opt}>
+            {opt}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }
