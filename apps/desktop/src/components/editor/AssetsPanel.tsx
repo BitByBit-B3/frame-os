@@ -255,6 +255,15 @@ export function AssetsPanel({ search = "" }: AssetsPanelProps = {}) {
                 type="button"
                 onClick={() => onSelectAsset(asset)}
                 disabled={!ready}
+                draggable={ready}
+                onDragStart={(e) => {
+                  if (!ready) {
+                    e.preventDefault();
+                    return;
+                  }
+                  e.dataTransfer.setData("text/asset-id", asset.id);
+                  e.dataTransfer.effectAllowed = "copy";
+                }}
                 className={cn(
                   "flex w-full flex-col gap-1 rounded-sm px-2 py-1.5 text-left transition-colors",
                   isActive
@@ -263,6 +272,7 @@ export function AssetsPanel({ search = "" }: AssetsPanelProps = {}) {
                       ? "bg-panel-2 hover:bg-panel-3"
                       : "bg-panel-2 opacity-80",
                   !ready && "cursor-default",
+                  ready && "cursor-grab active:cursor-grabbing",
                 )}
               >
                 <div className="flex items-center gap-1.5 text-[11px]">

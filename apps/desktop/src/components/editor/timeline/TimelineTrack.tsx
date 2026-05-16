@@ -27,6 +27,7 @@ interface TrackItem {
   clipIn?: number;
   clipOut?: number;
   sourceDuration?: number;
+  captionIndex?: number;
 }
 
 interface TimelineTrackProps {
@@ -44,6 +45,8 @@ interface TimelineTrackProps {
   onSelect: (id: string) => void;
   onMoveClip?: (id: string, newStart: number) => void;
   onTrimClip?: (id: string, newIn: number, newOut: number) => void;
+  onMoveCaption?: (captionIndex: number, newStart: number, newEnd: number) => void;
+  onDropAsset?: (assetId: string, startSec: number) => void;
   snap?: boolean;
   snapTargets?: readonly number[];
 }

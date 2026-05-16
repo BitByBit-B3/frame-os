@@ -632,6 +632,34 @@ export const useEditorStore = create<EditorStore>()(
             history: { past: pushPast(s.history.past, s.timeline), future: [] },
           };
         }),
+      moveCaption: (captionIndex, newStart, newEnd) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          if (newEnd <= newStart) return s;
+          let changed = false;
+          const tracks = s.timeline.tracks.map((t) => {
+            if (t.kind !== "captions" || !t.captions) return t;
+            if (captionIndex < 0 || captionIndex >= t.captions.length) return t;
+            const target = t.captions[captionIndex];
+            if (!target) return t;
+            const clampedStart = Math.max(0, newStart);
+            const clampedEnd = Math.max(clampedStart + 0.05, newEnd);
+            if (target.start === clampedStart && target.end === clampedEnd) return t;
+            changed = true;
+            const nextCaptions = t.captions.slice();
+            nextCaptions[captionIndex] = {
+              ...target,
+              start: clampedStart,
+              end: clampedEnd,
+            };
+            return { ...t, captions: nextCaptions };
+          });
+          if (!changed) return s;
+          return {
+            timeline: recomputeDuration({ ...s.timeline, tracks }),
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
       setCaptionStyle: (captionIndex, style) =>
         set((s) => {
           if (!s.timeline) return s;

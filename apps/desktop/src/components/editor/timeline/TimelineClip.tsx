@@ -170,7 +170,27 @@ export function TimelineClip({
     if (!d.moved && Math.abs(dx) > 4) d.moved = true;
     if (d.moved && onMove) {
       let next = d.startSec + dx * d.secPerPx;
-      if (snap) next = Math.round(next * 4) / 4;
+      const tolSec = 8 * d.secPerPx;
+      let snapped = false;
+      if (snapTargets && snapTargets.length > 0) {
+        const nextEnd = next + duration;
+        let best: { delta: number; abs: number } | null = null;
+        for (const t of snapTargets) {
+          const dStart = t - next;
+          if (Math.abs(dStart) <= tolSec && (!best || Math.abs(dStart) < best.abs)) {
+            best = { delta: dStart, abs: Math.abs(dStart) };
+          }
+          const dEnd = t - nextEnd;
+          if (Math.abs(dEnd) <= tolSec && (!best || Math.abs(dEnd) < best.abs)) {
+            best = { delta: dEnd, abs: Math.abs(dEnd) };
+          }
+        }
+        if (best) {
+          next = next + best.delta;
+          snapped = true;
+        }
+      }
+      if (!snapped && snap) next = Math.round(next * 4) / 4;
       onMove(Math.max(0, next));
     }
   }

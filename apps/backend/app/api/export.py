@@ -1,6 +1,7 @@
 import tempfile
 import uuid
 from pathlib import Path
+from typing import Any
 
 import structlog
 from fastapi import APIRouter, HTTPException
@@ -44,27 +45,41 @@ async def export_timeline(request: ExportRequest) -> ExportResponse:
     if record is None:
         raise HTTPException(404, f"asset {request.asset_id} not found")
 
-    video_clips: list[tuple[float, float]] = []
-    clip_offsets: list[float] = []
-    cursor = 0.0
+    video_clips: list[dict[str, Any]] = []
     for track in request.timeline.tracks:
         if track.kind != "video":
             continue
         for clip in track.clips:
-            video_clips.append((float(clip.in_seconds), float(clip.out_seconds)))
-            clip_offsets.append(cursor)
-            cursor += float(clip.out_seconds) - float(clip.in_seconds)
+            video_clips.append(
+                {
+                    "in_seconds": float(clip.in_seconds),
+                    "out_seconds": float(clip.out_seconds),
+                    "speed": float(clip.speed) if clip.speed else 1.0,
+                    "opacity": float(clip.opacity) if clip.opacity is not None else 1.0,
+                    "volume": float(clip.volume) if clip.volume is not None else 1.0,
+                    "color": clip.color.model_dump() if clip.color else None,
+                    "transition_in": clip.transition_in,
+                    "transition_out": clip.transition_out,
+                }
+            )
 
     if not video_clips:
         raise HTTPException(400, "timeline has no video clips to export")
 
     burn_captions: list[tuple[float, float, str]] = []
+    caption_styles: list[str] = []
     for track in request.timeline.tracks:
         if track.kind != "captions":
             continue
         for cap in track.captions:
             burn_captions.append((float(cap.start), float(cap.end), cap.text))
-    burn_captions.sort(key=lambda c: c[0])
+            caption_styles.append(cap.style)
+    paired = sorted(
+        zip(burn_captions, caption_styles, strict=True), key=lambda x: x[0][0]
+    )
+    if paired:
+        burn_captions = [p[0] for p in paired]
+        caption_styles = [p[1] for p in paired]
 
     aspect = request.timeline.metadata.target_aspect or "16:9"
     width, height = _ASPECT_TO_DIMS.get(aspect, (1280, 720))
@@ -94,6 +109,7 @@ async def export_timeline(request: ExportRequest) -> ExportResponse:
         width=width,
         height=height,
         captions=burn_captions or None,
+        caption_styles=caption_styles or None,
     )
 
     output_key = f"exports/{out_id}.mp4"
