@@ -96,7 +96,7 @@ const AccentUnderline: React.FC<{ textWidthEstimate: number }> = ({
 
 export const TriggerScene: React.FC<TriggerSceneProps> = ({ command }) => {
   return (
-    <AbsoluteFill style={{ background: "#000" }}>
+    <AbsoluteFill style={{ background: "#06070b" }}>
       <KeyLight x={0.5} y={-0.1} intensity={0.1} size={1.2} />
       <AbsoluteFill
         style={{

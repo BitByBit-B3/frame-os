@@ -228,7 +228,7 @@ const CrashCard: React.FC = () => {
 
 export const PainScene: React.FC<PainSceneProps> = ({ caption }) => {
   return (
-    <AbsoluteFill style={{ background: "#000" }}>
+    <AbsoluteFill style={{ background: "#06070b" }}>
       <KeyLight x={0.22} y={-0.05} intensity={0.16} />
       <SlowPush from={1.0} to={1.06} durationSeconds={8}>
         <AbsoluteFill
