@@ -1,5 +1,8 @@
 import { create } from "zustand";
+import { persist, createJSONStorage } from "zustand/middleware";
 import type { Timeline } from "@/types/timeline";
+
+export type LLMProvider = "gemini" | "local";
 
 export interface Project {
   id: string;
@@ -17,6 +20,9 @@ export interface Asset {
 }
 
 interface EditorStore {
+  provider: LLMProvider;
+  setProvider: (provider: LLMProvider) => void;
+
   project: Project | null;
   assets: Asset[];
   activeAssetId: string | null;
@@ -36,7 +42,7 @@ interface EditorStore {
   reset: () => void;
 }
 
-const initial = {
+const sessionInitial = {
   project: null,
   assets: [],
   activeAssetId: null,
@@ -46,18 +52,31 @@ const initial = {
   selectedClipId: null,
 };
 
-export const useEditorStore = create<EditorStore>((set) => ({
-  ...initial,
-  setProject: (project) => set({ project }),
-  addAsset: (asset) => set((s) => ({ assets: [...s.assets, asset] })),
-  updateAsset: (id, patch) =>
-    set((s) => ({
-      assets: s.assets.map((a) => (a.id === id ? { ...a, ...patch } : a)),
-    })),
-  setActiveAsset: (id) => set({ activeAssetId: id }),
-  setTimeline: (timeline) => set({ timeline }),
-  setPlayhead: (seconds) => set({ playhead: seconds }),
-  setPlaying: (playing) => set({ isPlaying: playing }),
-  selectClip: (id) => set({ selectedClipId: id }),
-  reset: () => set(initial),
-}));
+export const useEditorStore = create<EditorStore>()(
+  persist(
+    (set) => ({
+      provider: "gemini",
+      setProvider: (provider) => set({ provider }),
+
+      ...sessionInitial,
+
+      setProject: (project) => set({ project }),
+      addAsset: (asset) => set((s) => ({ assets: [...s.assets, asset] })),
+      updateAsset: (id, patch) =>
+        set((s) => ({
+          assets: s.assets.map((a) => (a.id === id ? { ...a, ...patch } : a)),
+        })),
+      setActiveAsset: (id) => set({ activeAssetId: id }),
+      setTimeline: (timeline) => set({ timeline }),
+      setPlayhead: (seconds) => set({ playhead: seconds }),
+      setPlaying: (playing) => set({ isPlaying: playing }),
+      selectClip: (id) => set({ selectedClipId: id }),
+      reset: () => set(sessionInitial),
+    }),
+    {
+      name: "frameos-editor",
+      storage: createJSONStorage(() => localStorage),
+      partialize: (state) => ({ provider: state.provider }),
+    },
+  ),
+);

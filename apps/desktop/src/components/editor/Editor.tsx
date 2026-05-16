@@ -3,13 +3,10 @@ import { CircleCheck, CircleAlert, Loader2 } from "lucide-react";
 import { AssetsPanel } from "./AssetsPanel";
 import { ChatPanel } from "./ChatPanel";
 import { Preview } from "./Preview";
+import { ProviderToggle } from "./ProviderToggle";
 import { Timeline } from "./Timeline";
 import { apiClient, type HealthStatus } from "@/lib/api";
 
-/**
- * 3-pane editor shell: assets | preview+timeline | chat.
- * Health badge in the top bar proves the desktop ↔ backend wiring is alive.
- */
 export function Editor() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
@@ -31,6 +28,7 @@ export function Editor() {
         </span>
         <span className="text-xs text-on-surface-variant">untitled project</span>
         <div className="flex-1" />
+        <ProviderToggle />
         <HealthBadge health={health} error={healthError} />
       </header>
 
@@ -80,7 +78,7 @@ function HealthBadge({
   return (
     <span className="inline-flex items-center gap-1 rounded-sm bg-primary-container px-2 py-1 font-mono text-xs text-on-primary-container">
       <CircleCheck className="size-3" />
-      backend · {health.env} · {health.version}
+      backend {health.env} {health.version}
     </span>
   );
 }

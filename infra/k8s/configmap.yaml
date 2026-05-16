@@ -11,5 +11,8 @@ data:
   S3_REGION: "us-east-1"
   QDRANT_URL: "http://qdrant:6333"
   QDRANT_COLLECTION: "frameos"
-  # Gemini is the only inference path. text-embedding-004 for embeddings,
-  # 2.5 Pro for multimodal, 2.5 Flash for structured output. See AGENTS.md.
+  OLLAMA_URL: "http://ollama-host:11434"
+  OLLAMA_TEXT_MODEL: "gemma2:2b"
+  OLLAMA_EMBED_MODEL: "nomic-embed-text"
+  OLLAMA_MULTIMODAL_MODEL: "moondream"
+  DEFAULT_LLM_PROVIDER: "gemini"

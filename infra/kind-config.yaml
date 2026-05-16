@@ -1,25 +1,18 @@
-# Single-node kind cluster for FrameOS local dev.
-# NodePort mappings expose the backend and SeaweedFS to the host.
-
 kind: Cluster
 apiVersion: kind.x-k8s.io/v1alpha4
 name: frameos
 nodes:
   - role: control-plane
     extraPortMappings:
-      # backend API
       - containerPort: 30080
         hostPort: 30080
         protocol: TCP
-      # SeaweedFS S3 API
       - containerPort: 30333
         hostPort: 30333
         protocol: TCP
-      # SeaweedFS filer UI (optional — useful when debugging)
       - containerPort: 30888
         hostPort: 30888
         protocol: TCP
-      # Qdrant HTTP API
       - containerPort: 30633
         hostPort: 30633
         protocol: TCP

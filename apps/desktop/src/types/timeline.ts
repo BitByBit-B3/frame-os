@@ -1,8 +1,3 @@
-/**
- * Mirrors backend/app/models/timeline.py — keep in sync.
- * If this grows, extract to packages/timeline-types and codegen from Pydantic.
- */
-
 export interface ClipTransform {
   crop?: "9:16" | "1:1" | "16:9";
   zoom?: number;

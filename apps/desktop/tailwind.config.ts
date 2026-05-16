@@ -1,11 +1,6 @@
 import type { Config } from "tailwindcss";
 import animate from "tailwindcss-animate";
 
-/**
- * Material Design 3 semantic colors → Tailwind utilities.
- * Values are CSS variables in src/styles/tokens.css. Swap tokens.css to reskin
- * without touching components — that's the adaptable layer for claude.ai/design output.
- */
 const config: Config = {
   darkMode: "class",
   content: ["./index.html", "./src/**/*.{ts,tsx}"],
@@ -44,7 +39,6 @@ const config: Config = {
         mono: ['"JetBrains Mono"', "ui-monospace", "monospace"],
       },
       borderRadius: {
-        // M3 shape scale
         xs: "4px",
         sm: "8px",
         md: "12px",
@@ -52,13 +46,11 @@ const config: Config = {
         xl: "28px",
       },
       transitionTimingFunction: {
-        // M3 motion easings
         emphasized: "cubic-bezier(0.2, 0, 0, 1)",
         "emphasized-accelerate": "cubic-bezier(0.3, 0, 0.8, 0.15)",
         "emphasized-decelerate": "cubic-bezier(0.05, 0.7, 0.1, 1)",
       },
       transitionDuration: {
-        // M3 motion durations
         short1: "50ms",
         short2: "100ms",
         short3: "150ms",

@@ -8,7 +8,6 @@ metadata:
 spec:
   replicas: 1
   strategy:
-    # PVC is ReadWriteOnce — only one pod can mount at a time.
     type: Recreate
   selector:
     matchLabels:
@@ -22,8 +21,6 @@ spec:
         - name: seaweedfs
           image: chrislusf/seaweedfs:3.80
           imagePullPolicy: IfNotPresent
-          # weed server runs master + volume + filer + s3 all in one process —
-          # perfect for hackathon scale. split into separate deployments for prod.
           command: ["/usr/bin/weed"]
           args:
             - server

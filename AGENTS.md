@@ -105,6 +105,15 @@ cd desktop && pnpm tsc --noEmit
 
 ## coding standards — Google style guides
 
+### non-negotiable cross-language rules
+
+- **zero comments.** code is self-explanatory through naming, type signatures, and structure. no module docstrings, function docstrings, inline `#` / `//` / `/* */` / `/** */`, JSDoc, Python docstrings, Rust `///` doc comments. shebangs in shell scripts and `$schema` keys in JSON are exempt. applies to python, ts, rust, sh, yaml, dockerfile, BUILD.bazel. if you want to comment, rename the function or extract a helper.
+- **zero emojis** anywhere in the codebase — source files, UI strings, shell output, commit messages, PR titles, branch names, file names. use lucide-react icons for the frontend; plain text labels everywhere else.
+
+these override anything else in this file. if a snippet below shows a comment or emoji, treat that as a doc-tool artifact and don't reproduce it in actual code.
+
+### per-language baseline
+
 we baseline on **Google's style guides** for python, typescript, and shell. tools enforce them. rust uses the standard rustfmt + clippy because google doesn't publish a rust guide.
 
 ### python (backend)

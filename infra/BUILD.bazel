@@ -1,0 +1,47 @@
+sh_binary(
+    name = "cluster-up",
+    srcs = ["scripts/cluster-up.sh"],
+    data = ["kind-config.yaml"],
+    visibility = ["//visibility:public"],
+)
+
+sh_binary(
+    name = "cluster-down",
+    srcs = ["scripts/cluster-down.sh"],
+    visibility = ["//visibility:public"],
+)
+
+sh_binary(
+    name = "secrets",
+    srcs = ["scripts/secrets.sh"],
+    visibility = ["//visibility:public"],
+)
+
+sh_binary(
+    name = "deploy",
+    srcs = ["scripts/deploy.sh"],
+    data = glob(["k8s/*.yaml"]),
+    visibility = ["//visibility:public"],
+)
+
+sh_binary(
+    name = "dev",
+    srcs = ["scripts/dev.sh"],
+    data = ["skaffold.yaml"] + glob(["k8s/*.yaml"]) + glob(["docker/*"]),
+    visibility = ["//visibility:public"],
+)
+
+sh_binary(
+    name = "pull-models",
+    srcs = ["scripts/pull-models.sh"],
+    visibility = ["//visibility:public"],
+)
+
+sh_binary(
+    name = "bootstrap",
+    srcs = ["scripts/bootstrap.sh"],
+    data = [
+        "kind-config.yaml",
+    ] + glob(["k8s/*.yaml"]) + glob(["scripts/*.sh"]),
+    visibility = ["//visibility:public"],
+)

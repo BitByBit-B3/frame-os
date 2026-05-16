@@ -2,7 +2,6 @@ import { useEditorStore } from "@/stores/editor-store";
 
 const TRACK_KINDS = ["video", "captions", "broll", "music"] as const;
 
-/** Multi-track timeline. Reads tracks from the Zustand store. */
 export function Timeline() {
   const timeline = useEditorStore((s) => s.timeline);
   const playhead = useEditorStore((s) => s.playhead);
@@ -10,11 +9,9 @@ export function Timeline() {
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-8 shrink-0 items-center gap-3 border-b border-outline-variant px-3 text-xs text-on-surface-variant">
-        <span className="font-mono">
-          {formatTimecode(playhead)}
-        </span>
-        <span className="opacity-40">·</span>
-        <span>zoom · 100%</span>
+        <span className="font-mono">{formatTimecode(playhead)}</span>
+        <span className="opacity-40">|</span>
+        <span>zoom 100%</span>
         <div className="flex-1" />
         <span className="opacity-60">
           {timeline ? `${timeline.duration.toFixed(2)}s` : "no timeline"}

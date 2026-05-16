@@ -8,7 +8,6 @@ metadata:
 spec:
   replicas: 1
   strategy:
-    # PVC is ReadWriteOnce — only one pod can mount at a time.
     type: Recreate
   selector:
     matchLabels:

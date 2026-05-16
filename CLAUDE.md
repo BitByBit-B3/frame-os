@@ -60,16 +60,18 @@ run them **in parallel** when tasks are independent (multiple tool calls in a si
 
 ## ABSOLUTE rules (never break)
 
+- **never write comments in code** — code is self-explanatory via naming and type signatures only. no module docstrings, no function docstrings, no inline `# ...` / `// ...` / `/* */` / `/** */`. shebangs (`#!/usr/bin/env ...`) and JSON `$schema` keys are exempt. applies to python, ts, rust, sh, yaml, dockerfile, BUILD.bazel. if you want to comment, rename the function or extract a helper instead.
+- **never use emojis anywhere in the codebase** — source files, UI strings, shell output, commit messages, branch names, PR titles. use lucide-react icons in the frontend; plain text labels everywhere else.
 - **never delete or move files in `samples/`** — that's the hero demo footage; losing it kills the demo
 - **never modify `docs/NOT-DOING.md` without explicit human confirmation** — only the human prunes scope
 - **never bypass the brainstorming → writing-plans flow for new features** — even if "it'll just take a sec"
 - **never commit secrets** — `.env`, k8s secrets, API keys. always check `git status` before staging
 - **never use `--no-verify`** on git commits — fix the hook failure, don't skip it
 - **never run destructive git** (`reset --hard`, `push --force`, `branch -D`) without explicit confirmation
-- **never call openai / claude / mistral APIs from code** — gemini is the sponsor; all model calls go through `backend/app/core/gemini.py`
+- **never call openai / claude / mistral APIs from code** — gemini is the sponsor; all model calls go through `backend/app/core/llm/`
 - **never expose the gemini API key to the desktop** — keys live only in the k8s secret, only the backend reads them
 - **never add `helm` charts** — plain k8s yaml is locked
-- **never add a database** — zustand + in-process dict only this hackathon
+- **never add a database** — zustand + in-process dict + qdrant only this hackathon
 
 ---
 

@@ -1,12 +1,6 @@
 import { useState } from "react";
 import { Sparkles, Send } from "lucide-react";
 
-/**
- * Right panel — Gemini chat with tool-call rendering and the Auto-Edit button.
- *
- * Will use @ai-sdk/react's useChat hook against the backend /chat SSE endpoint
- * once that lands. For now: local-only message state to keep the UI shape.
- */
 export function ChatPanel() {
   const [messages, setMessages] = useState<Array<{ role: "user"; text: string }>>([]);
   const [input, setInput] = useState("");
@@ -16,7 +10,6 @@ export function ChatPanel() {
     if (!text) return;
     setMessages((m) => [...m, { role: "user", text }]);
     setInput("");
-    // TODO: wire to backend /chat once it exists
   }
 
   return (
@@ -59,7 +52,7 @@ export function ChatPanel() {
           onKeyDown={(e) => {
             if ((e.metaKey || e.ctrlKey) && e.key === "Enter") send();
           }}
-          placeholder="talk to Gemini… ⌘↩ to send"
+          placeholder="talk to Gemini, cmd+enter to send"
           className="min-w-0 flex-1 rounded-md border border-outline-variant bg-surface px-3 py-2 text-sm placeholder:text-on-surface-variant/50 focus:border-primary focus:outline-none"
         />
         <button

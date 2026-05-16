@@ -1,5 +1,3 @@
-"""Health endpoints — used by k8s probes and the desktop hello-world."""
-
 from fastapi import APIRouter
 from pydantic import BaseModel
 
@@ -9,8 +7,6 @@ router = APIRouter(tags=["health"])
 
 
 class HealthResponse(BaseModel):
-    """Health response shape — consumed by the desktop and by k8s probes."""
-
     status: str
     service: str
     env: str
@@ -19,7 +15,6 @@ class HealthResponse(BaseModel):
 
 @router.get("/health", response_model=HealthResponse)
 async def health() -> HealthResponse:
-    """Return service identity and environment."""
     return HealthResponse(
         status="ok",
         service="frameos-backend",

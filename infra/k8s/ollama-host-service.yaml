@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama-host
+  namespace: frameos
+  labels:
+    app: ollama
+    variant: host-passthrough
+spec:
+  type: ExternalName
+  externalName: host.docker.internal
+  ports:
+    - name: http
+      port: 11434
+      targetPort: 11434
+      protocol: TCP

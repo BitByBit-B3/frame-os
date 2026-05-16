@@ -1,11 +1,7 @@
-"""Analysis schemas — output of the Gemini 2.5 Pro multimodal call."""
-
 from pydantic import BaseModel, Field
 
 
 class ScoredSegment(BaseModel):
-    """A segment of the source footage scored for virality and quality."""
-
     start_seconds: float
     end_seconds: float
     label: str
@@ -15,15 +11,11 @@ class ScoredSegment(BaseModel):
 
 
 class Chapter(BaseModel):
-    """A YouTube-style chapter on the source footage."""
-
     start_seconds: float
     title: str
 
 
 class Analysis(BaseModel):
-    """Complete output of the multimodal analysis pass."""
-
     asset_id: str
     duration_seconds: float
     transcript_index: str = ""

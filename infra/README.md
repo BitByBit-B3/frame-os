@@ -59,9 +59,84 @@ curl http://localhost:30080/health
 kind delete cluster --name frameos
 ```
 
+## local LLM setup (Ollama on host — for the "Local" provider toggle)
+
+`Local` provider in the UI talks to Ollama running natively on your mac (or linux host). running it on the HOST instead of in a kind pod is what gives us Metal GPU acceleration on Apple Silicon — 5-10× faster than CPU-in-container.
+
+### one-time setup
+
+```bash
+# 1. install ollama natively
+brew install ollama                                         # mac
+curl -fsSL https://ollama.com/install.sh | sh               # linux
+
+# 2. configure it to listen on all interfaces so kind pods can reach it
+#    (default binds to 127.0.0.1 which kind containers can't see)
+launchctl setenv OLLAMA_HOST 0.0.0.0:11434                  # mac, persistent
+# or for one session: OLLAMA_HOST=0.0.0.0:11434 ollama serve
+
+# 3. start the service
+brew services start ollama                                  # mac
+# or just: ollama serve                                     # foreground
+
+# 4. pull the default small-model bundle (~3.6GB total)
+ollama pull gemma2:2b              # text reasoning, ~1.6GB
+ollama pull moondream              # multimodal frame analysis, ~1.7GB
+ollama pull nomic-embed-text       # embeddings, ~300MB
+```
+
+### verify the backend can reach it
+
+```bash
+kubectl -n frameos run ollama-test --rm -it --image=curlimages/curl --restart=Never -- \
+  curl -s http://ollama-host:11434/api/tags
+# should return JSON listing your pulled models
+```
+
+if the request hangs or returns connection refused, Ollama isn't listening on `0.0.0.0` — re-check step 2.
+
+### how the networking works
+
+```
+[ desktop UI ] ── X-LLM-Provider: local ──> [ kind pod: backend ]
+                                                    │
+                                                    ▼
+                                            ollama-host:11434
+                                            (ExternalName Service)
+                                                    │
+                                                    ▼
+                                       host.docker.internal:11434
+                                            (Docker Desktop magic)
+                                                    │
+                                                    ▼
+                                           mac host: ollama serve
+                                              (Metal GPU)
+```
+
+### upgrade to bigger models later
+
+models are configurable via the ConfigMap (no code changes):
+
+```bash
+kubectl -n frameos edit configmap backend-config
+# change OLLAMA_TEXT_MODEL to "gemma2:9b" etc, then:
+ollama pull gemma2:9b
+ollama pull llama3.2-vision:11b
+kubectl -n frameos rollout restart deploy/backend
+```
+
+eventually we'll expose this as a setting in the desktop UI.
+
+### linux prod (no host passthrough)
+
+on a linux server there's no Docker Desktop. swap `ollama-host-service.yaml` for an in-cluster Ollama Deployment + ClusterIP Service named `ollama-host` (so the backend's `OLLAMA_URL` env doesn't have to change). add `nvidia.com/gpu: 1` to the pod spec for GPU.
+
+---
+
 ## prod handoff
 
 same manifests apply to any managed k8s (GKE, EKS, DOKS). swap two things for prod:
 
 1. `seaweedfs-*.yaml` → managed S3 / GCS / R2 (just change `S3_ENDPOINT_URL` in the ConfigMap + drop the SeaweedFS deployment)
 2. `backend-service.yaml` → ClusterIP + Ingress instead of NodePort
+3. `ollama-host-service.yaml` → in-cluster Ollama Deployment + ClusterIP Service

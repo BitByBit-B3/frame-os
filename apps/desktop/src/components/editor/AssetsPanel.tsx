@@ -4,7 +4,6 @@ import { Upload, Video } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useEditorStore } from "@/stores/editor-store";
 
-/** Left panel — drag-drop upload zone + asset list. */
 export function AssetsPanel() {
   const assets = useEditorStore((s) => s.assets);
   const addAsset = useEditorStore((s) => s.addAsset);
@@ -18,7 +17,6 @@ export function AssetsPanel() {
           status: "uploading",
         });
       }
-      // TODO: actually POST to /assets once that endpoint lands
     },
     [addAsset],
   );
