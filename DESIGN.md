@@ -1,6 +1,6 @@
 # FrameOS — design doc
 
-> **stack:** Tauri 2 rust desktop + python fastapi backend in k8s (kind for local dev) + minio in-cluster storage + gemini / veo / imagen / lyria for the AI stack.
+> **stack:** Tauri 2 rust desktop + python fastapi backend in k8s (kind for local dev) + seaweedfs in-cluster storage + gemini / veo / imagen / lyria for the AI stack.
 >
 > **20-hour hackathon, 1.5 effective devs (one has a viva), gemini/google-sponsored judging, all four deliverables required: live demo + recorded video walkthrough + deployed product + code/README.**
 >
@@ -65,11 +65,11 @@ flowchart TB
     subgraph BackendPod["backend Deployment · python fastapi"]
       Endpoints["/assets · /analysis · /auto-edit<br/>/chat (SSE) · /tool/{name}<br/>/veo · /imagen · /lyria · /transcribe<br/>/export (ffmpeg) · /jobs/{id}"]
     end
-    subgraph MinioPod["minio Deployment · S3-compatible storage"]
+    subgraph SeaweedfsPod["seaweedfs Deployment · S3-compatible storage"]
       Buckets[("assets · generated/{veo,imagen,lyria}<br/>exports")]
     end
     Secret[/"k8s Secret:<br/>GEMINI_API_KEY · GROQ_API_KEY · PEXELS_API_KEY"/]
-    BackendPod -- signed URLs --> MinioPod
+    BackendPod -- signed URLs --> SeaweedfsPod
     Secret -. env vars .-> BackendPod
   end
 
@@ -81,7 +81,7 @@ flowchart TB
 
   Webview -- "HTTP + SSE + WebSocket (Lyria)" --> BackendPod
   RustCore -- reqwest --> BackendPod
-  MinioPod -. signed URL stream .-> Webview
+  SeaweedfsPod -. signed URL stream .-> Webview
   BackendPod -- HTTPS --> Gemini
   BackendPod -- HTTPS --> Groq
   BackendPod -- HTTPS --> Pexels
@@ -127,7 +127,7 @@ flowchart TB
 **endpoints:**
 
 ```
-POST /assets                       upload raw video, store in minio, register in db
+POST /assets                       upload raw video, store in seaweedfs, register in db
                                    → returns { asset_id, signed_url, gemini_file_uri }
 
 POST /analysis                     run Gemini 2.5 Pro multimodal analysis on an asset
@@ -196,7 +196,7 @@ app/
 │   └── jobs.py
 ├── core/
 │   ├── gemini.py            google-genai client wrapper
-│   ├── storage.py           minio client + signed URLs
+│   ├── storage.py           seaweedfs client + signed URLs
 │   ├── timeline.py          JSON timeline manipulation
 │   ├── prompts.py           every Gemini prompt as a python string
 │   ├── jobs.py              in-process job tracker (dict + asyncio.Task)
@@ -209,10 +209,11 @@ app/
 └── tests/
 ```
 
-### 3.4 storage (minio in-cluster)
+### 3.4 storage (seaweedfs in-cluster)
 
-- minio runs as a single pod in the kind cluster
-- S3-compatible — we use `boto3` or `minio-py` in the backend
+- **seaweedfs** runs as a single pod (`weed server -s3 -dir=/data`) in the kind cluster — master + volume + filer + s3 all in one process for hackathon simplicity (split into separate deployments later for prod scale)
+- S3 API exposed on container port **8333** (NodePort **30333**) — backend uses `aiobotocore` / `boto3` pointed at `http://seaweedfs.frameos.svc.cluster.local:8333`
+- S3 auth via seaweedfs's `identities.json` config (one access key + secret pair, loaded from a k8s ConfigMap, with credentials in the k8s Secret)
 - bucket layout:
   - `assets/` — raw uploaded video
   - `generated/veo/` — veo b-roll
@@ -220,6 +221,7 @@ app/
   - `generated/lyria/` — music tracks
   - `exports/` — rendered MP4s
 - signed URLs (15 min expiry) so the desktop can stream/download without going through the backend
+- **why seaweedfs (not MinIO):** MinIO community edition was archived apr 2026 → maintenance mode, no new features, security fixes "as appropriate", and the only path forward is $96k/yr AIStor enterprise. seaweedfs is apache 2.0, production-validated (Kubeflow Pipelines replaced MinIO with seaweedfs in 2025), drop-in S3 API, no governance risk
 
 ### 3.5 k8s (kind locally, any managed k8s in prod)
 
@@ -240,9 +242,10 @@ infra/
 │   ├── secret.example.yaml       template; real secret is kubectl-applied locally
 │   ├── backend-deployment.yaml
 │   ├── backend-service.yaml      NodePort 30080
-│   ├── minio-deployment.yaml
-│   ├── minio-service.yaml        NodePort 30090 (api) + 30091 (console)
-│   └── minio-pvc.yaml            persistent volume claim
+│   ├── seaweedfs-deployment.yaml
+│   ├── seaweedfs-service.yaml        NodePort 30333 (S3 API → 8333)
+│   ├── seaweedfs-pvc.yaml            persistent volume for /data
+│   └── seaweedfs-identities.yaml     ConfigMap with S3 access identities
 ├── skaffold.yaml                 dev profile (live reload)
 ├── Dockerfile.backend            multi-stage python image
 └── README.md                     "how to run locally" — copy-paste commands
@@ -267,7 +270,7 @@ cargo tauri dev                   # in another terminal — desktop app
 
 **production deploy:**
 - same `infra/k8s/` manifests → `kubectl apply -f` to any cluster
-- swap `minio-deployment.yaml` for managed S3 / GCS in prod
+- swap `seaweedfs-deployment.yaml` for managed S3 / GCS in prod
 - swap NodePort services for ClusterIP + Ingress in prod
 - gemini key as actual k8s secret, not local-applied
 
@@ -291,7 +294,7 @@ cargo tauri dev                   # in another terminal — desktop app
 
 ### tier 1 — MUST SHIP (demo dies without these)
 
-- [ ] project + asset upload flow (desktop → backend → minio + gemini file api)
+- [ ] project + asset upload flow (desktop → backend → seaweedfs + gemini file api)
 - [ ] 3-pane editor UI (timeline + preview + chat) inside Tauri webview, forked from designcombo
 - [ ] gemini ingestion: one big multimodal call → analysis JSON (transcript index, scenes, chapters, segments, retention curve, heatmap)
 - [ ] **AUTO-EDIT pipeline**: chat prompt → editable JSON timeline → live Remotion preview (the killer feature)
@@ -341,7 +344,7 @@ sequenceDiagram
   participant P as Pexels
   participant V as Veo 3.1 Fast
   participant L as Lyria RealTime
-  participant M as MinIO
+  participant M as SeaweedFS
 
   U->>B: POST /auto-edit { asset_id, goal }
   B->>G: 2.5 Pro multimodal call<br/>(video + goal + schema)
@@ -428,7 +431,7 @@ sequenceDiagram
      → gemini does re-scoring on existing analysis (no new video call)
 6. export:
    - desktop → POST /export with timeline JSON
-   - backend ffmpeg renders → minio → signed URL →
+   - backend ffmpeg renders → seaweedfs → signed URL →
      desktop downloads OR tauri saves directly to file system
 ```
 
@@ -469,7 +472,7 @@ sequenceDiagram
 
 **dev2 (backend, when not in viva):**
 - fastapi project, pydantic settings, env-driven config from k8s configmap + secret
-- `/assets` upload → minio + gemini file api (cache gemini URI)
+- `/assets` upload → seaweedfs + gemini file api (cache gemini URI)
 - pydantic models for the JSON timeline schema
 - `google-genai` client wrapper in `core/gemini.py`
 - prompt templates in `core/prompts.py`
@@ -481,12 +484,12 @@ sequenceDiagram
 - 12–13: ≥6 function-calling tools (trim, move, delete, insert, add_caption, add_b_roll); each mutates server-side timeline + streams delta to client
 
 ### hours 13-16 — gemini magic
-- 13–14: veo 3.1 fast async pipeline (POST → job_id → poll → store result in minio → swap into timeline placeholder)
+- 13–14: veo 3.1 fast async pipeline (POST → job_id → poll → store result in seaweedfs → swap into timeline placeholder)
 - 14–15: lyria realtime websocket — backend proxies to gemini, streams chunks to desktop
 - 15–16: imagen thumbnail gen + retention graph overlay + heatmap overlay UI
 
 ### hours 16-18 — export + polish
-- 16–17: server-side ffmpeg-python export endpoint → mp4 → minio → signed URL → desktop download via tauri save dialog
+- 16–17: server-side ffmpeg-python export endpoint → mp4 → seaweedfs → signed URL → desktop download via tauri save dialog
 - 17–18: landing screen, recent projects list, pre-bundle hero demo assets in `samples/`
 
 ### hours 18-20 — demo + recording + cross-platform release
@@ -589,9 +592,10 @@ frameos/
 │   │   ├── secret.example.yaml
 │   │   ├── backend-deployment.yaml
 │   │   ├── backend-service.yaml
-│   │   ├── minio-deployment.yaml
-│   │   ├── minio-service.yaml
-│   │   └── minio-pvc.yaml
+│   │   ├── seaweedfs-deployment.yaml
+│   │   ├── seaweedfs-service.yaml        NodePort 30333 (S3 API → 8333)
+│   │   ├── seaweedfs-pvc.yaml            persistent volume for /data
+│   │   └── seaweedfs-identities.yaml     ConfigMap with S3 access identities
 │   ├── skaffold.yaml
 │   ├── Dockerfile.backend          (or in backend/)
 │   └── README.md                   one-page "how to run"
@@ -617,7 +621,7 @@ frameos/
 | live demo packaging | **`cargo tauri dev` mode** | `.dmg` is a stretch (hour 18+); installers ship via gh actions release workflow if time permits |
 | k8s manifests | **plain yaml** (no helm) | helm overkill for 20hrs; same manifests apply to any managed k8s in prod |
 | prod target | **any managed k8s** | manifests are portable across GKE / EKS / DOKS — pick whatever's cheapest post-hackathon |
-| storage | **MinIO in-cluster** | swap for managed S3/GCS in prod by editing one deployment |
+| storage | **SeaweedFS in-cluster** | swap for managed S3/GCS in prod by editing one deployment |
 | coding standards | **Google style guides** (python, typescript) + **rustfmt + clippy** for rust + **shellcheck** for bash | see `AGENTS.md` / `CLAUDE.md` |
 | agent / AI assistant config | **`AGENTS.md` is the canonical file**, `CLAUDE.md` references it + adds claude-specific bits | both at repo root |
 

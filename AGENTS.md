@@ -32,7 +32,7 @@ read in this order. they're load-bearing.
 | desktop chat | vercel ai sdk v5 with custom transport hitting backend `/chat` |
 | backend service | **python 3.12 + fastapi + pydantic v2 + google-genai** |
 | video processing | ffmpeg-python (server-side, in the backend container) |
-| storage | **MinIO** in-cluster, S3-compatible |
+| storage | **SeaweedFS** in-cluster, S3-compatible (minio CE was archived apr 2026 — seaweedfs is the production successor used by Kubeflow Pipelines) |
 | local orchestration | **kind** + **skaffold** + plain k8s yaml (no helm) |
 | ci | github actions; `tauri-apps/tauri-action` for cross-platform builds |
 | external APIs | gemini 2.5/3.x · veo 3.1 fast · imagen 4 fast · nano banana · lyria 3 realtime · groq whisper · pexels videos |
@@ -128,7 +128,7 @@ async def analyze_video(
     """Run multimodal analysis on an uploaded asset.
 
     Args:
-        asset_id: MinIO key for the source video.
+        asset_id: SeaweedFS key for the source video.
         goal: Natural-language editing goal from the user.
         model: Gemini model override (defaults to 2.5 Pro).
 
@@ -192,7 +192,7 @@ export function TimelineClip({ clipId }: { clipId: string }) {
 minimum bar for the hackathon (lower than our long-term 80% target — this is realistic):
 
 - **unit tests** for every public function in `backend/app/core/*`
-- **integration tests** for every backend endpoint (fastapi TestClient + a real local minio container)
+- **integration tests** for every backend endpoint (fastapi TestClient + a real local seaweedfs container)
 - **one e2e smoke test** for the auto-edit flow against a tiny pre-bundled sample video
 - coverage target: **70% backend, 50% frontend**
 
