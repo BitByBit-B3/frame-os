@@ -117,6 +117,37 @@ export async function apiListProjects(
   return (await response.json()) as CreatedProject[];
 }
 
+export const TEST_PROJECT_PATTERN =
+  /^(timeline|splash|smoke|e2e|editor-shell|chat|assets|wizard|broll|thumb|aspect|generation|smoke-test|smoke-recent|splash-alpha|splash-beta|splash-recent)-/;
+
+export async function apiDeleteProject(
+  request: APIRequestContext,
+  id: string,
+): Promise<void> {
+  const response = await request.delete(`${BACKEND}/projects/${id}`);
+  if (response.status() !== 204 && response.status() !== 404) {
+    throw new Error(`delete ${id} -> ${response.status()}`);
+  }
+}
+
+export async function cleanupTestProjects(
+  request: APIRequestContext,
+): Promise<number> {
+  if (!(await backendAvailable(request))) return 0;
+  const all = await apiListProjects(request);
+  const targets = all.filter((p) => TEST_PROJECT_PATTERN.test(p.name));
+  let removed = 0;
+  for (const p of targets) {
+    try {
+      await apiDeleteProject(request, p.id);
+      removed += 1;
+    } catch {
+      continue;
+    }
+  }
+  return removed;
+}
+
 export async function apiUploadAsset(
   request: APIRequestContext,
   filename: string,

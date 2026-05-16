@@ -23,6 +23,10 @@ export function Transport() {
   const isPlaying = useEditorStore((s) => s.isPlaying);
   const setPlaying = useEditorStore((s) => s.setPlaying);
   const timeline = useEditorStore((s) => s.timeline);
+  const inPoint = useEditorStore((s) => s.inPoint);
+  const outPoint = useEditorStore((s) => s.outPoint);
+  const setInPoint = useEditorStore((s) => s.setInPoint);
+  const setOutPoint = useEditorStore((s) => s.setOutPoint);
 
   const duration = timeline?.duration ?? 0;
   const clamp = (n: number) => Math.max(0, Math.min(duration, n));
@@ -30,7 +34,7 @@ export function Transport() {
   return (
     <div className="flex h-14 shrink-0 items-center gap-3.5 border-t border-hairline bg-toolbar px-3">
       <div
-        className="min-w-[110px] rounded-sm border border-hairline px-2.5 py-1.5 text-center font-mono text-[13px] tracking-wider text-accent"
+        className="min-w-[110px] rounded-sm px-2.5 py-1.5 text-center font-mono text-[13px] tracking-wider text-accent"
         style={{
           background: "#0a0a0c",
           textShadow: "0 0 4px rgba(74,158,255,0.4)",
@@ -53,10 +57,10 @@ export function Transport() {
           type="button"
           onClick={() => setPlaying(!isPlaying)}
           className={cn(
-            "mx-0.5 grid h-7 w-9 place-items-center rounded-sm border transition-colors",
+            "mx-0.5 grid h-7 w-9 place-items-center rounded-sm transition-colors",
             isPlaying
-              ? "border-accent bg-accent text-white"
-              : "border-hairline bg-panel-3 text-fg-default hover:bg-panel-4",
+              ? "bg-accent text-white"
+              : "bg-panel-3 text-fg-default hover:bg-panel-4",
           )}
         >
           {isPlaying ? (
@@ -84,8 +88,28 @@ export function Transport() {
       </div>
 
       <div className="flex gap-1">
-        <BracketButton title="Mark in (I)">{"{ I"}</BracketButton>
-        <BracketButton title="Mark out (O)">{"O }"}</BracketButton>
+        <BracketButton
+          title={
+            inPoint != null
+              ? `Mark in (I) - currently ${fmtTC(inPoint)}`
+              : "Mark in (I)"
+          }
+          active={inPoint != null}
+          onClick={() => setInPoint(playhead)}
+        >
+          {"{ I"}
+        </BracketButton>
+        <BracketButton
+          title={
+            outPoint != null
+              ? `Mark out (O) - currently ${fmtTC(outPoint)}`
+              : "Mark out (O)"
+          }
+          active={outPoint != null}
+          onClick={() => setOutPoint(playhead)}
+        >
+          {"O }"}
+        </BracketButton>
       </div>
 
       <div className="flex-1" />
@@ -142,12 +166,22 @@ function JogButton({ children, onClick, title }: ChildButtonProps) {
   );
 }
 
-function BracketButton({ children, title }: ChildButtonProps) {
+interface BracketButtonProps extends ChildButtonProps {
+  active?: boolean;
+}
+
+function BracketButton({ children, title, onClick, active }: BracketButtonProps) {
   return (
     <button
       type="button"
       title={title}
-      className="inline-flex h-5 min-w-[22px] items-center justify-center rounded-sm border border-hairline bg-panel-2 px-1.5 font-mono text-[10px] text-fg-default transition-colors hover:bg-panel-3"
+      onClick={onClick}
+      className={cn(
+        "inline-flex h-5 min-w-[22px] items-center justify-center rounded-sm px-1.5 font-mono text-[10px] transition-colors",
+        active
+          ? "bg-accent text-white hover:bg-accent-hover"
+          : "bg-panel-2 text-fg-default hover:bg-panel-3",
+      )}
     >
       {children}
     </button>
@@ -158,7 +192,7 @@ function SelectButton({ children }: { children: React.ReactNode }) {
   return (
     <button
       type="button"
-      className="inline-flex h-5 items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-1.5 text-[10px] text-fg-default transition-colors hover:bg-panel-3"
+      className="inline-flex h-5 items-center gap-1 rounded-sm bg-panel-2 px-1.5 text-[10px] text-fg-default transition-colors hover:bg-panel-3"
     >
       {children}
     </button>

@@ -94,7 +94,7 @@ export function SearchPanel() {
               key={`${hit.asset_id}-${hit.timestamp}-${hit.kind}-${hit.text.slice(0, 8)}`}
               type="button"
               onClick={() => jumpTo(hit)}
-              className="flex w-full flex-col gap-0.5 rounded-sm border border-hairline bg-panel-2 px-2 py-1.5 text-left text-[11px] transition-colors hover:border-accent"
+              className="flex w-full flex-col gap-0.5 rounded-sm bg-panel-2 px-2 py-1.5 text-left text-[11px] transition-colors hover:bg-panel-3"
             >
               <div className="flex items-center gap-1.5 text-fg-muted">
                 <Icon className="size-3 shrink-0" />

@@ -45,7 +45,7 @@ export function Onboarding() {
         Skip
       </button>
       <div className="flex w-[460px] flex-col gap-3.5">
-        <div className="flex flex-col items-center gap-3.5 rounded-md border border-hairline bg-panel px-5 py-5 text-center">
+        <div className="flex flex-col items-center gap-3.5 rounded-md bg-panel px-5 py-5 text-center">
           <div className="mt-1 text-[18px] font-bold tracking-tight text-fg-strong">
             {card.title}
           </div>
@@ -76,7 +76,7 @@ export function Onboarding() {
             <button
               type="button"
               onClick={() => setStep(step - 1)}
-              className="inline-flex h-6 items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-2.5 text-[11px] text-fg-default transition-colors hover:bg-panel-3"
+              className="inline-flex h-6 items-center gap-1 rounded-sm bg-panel-2 px-2.5 text-[11px] text-fg-default transition-colors hover:bg-panel-3"
             >
               Back
             </button>
@@ -85,7 +85,7 @@ export function Onboarding() {
             <button
               type="button"
               onClick={() => setStep(step + 1)}
-              className="inline-flex h-6 items-center gap-1 rounded-sm border border-accent bg-accent px-2.5 text-[11px] font-medium text-white transition-colors hover:bg-accent-hover"
+              className="inline-flex h-6 items-center gap-1 rounded-sm bg-accent px-2.5 text-[11px] font-medium text-white transition-colors hover:bg-accent-hover"
             >
               Next
               <ArrowRight className="size-3" />
@@ -94,7 +94,7 @@ export function Onboarding() {
             <button
               type="button"
               onClick={() => setCurrentView("splash")}
-              className="inline-flex h-6 items-center gap-1 rounded-sm border border-accent bg-accent px-2.5 text-[11px] font-medium text-white transition-colors hover:bg-accent-hover"
+              className="inline-flex h-6 items-center gap-1 rounded-sm bg-accent px-2.5 text-[11px] font-medium text-white transition-colors hover:bg-accent-hover"
             >
               <Sparkles className="size-3" />
               Get started
@@ -108,17 +108,17 @@ export function Onboarding() {
 
 function ChatArt() {
   return (
-    <div className="flex h-full w-full flex-col gap-2 border border-hairline bg-panel-2 px-3.5 py-3.5 text-left">
+    <div className="flex h-full w-full flex-col gap-2 rounded-sm bg-panel-2 px-3.5 py-3.5 text-left">
       <div className="flex gap-1.5">
         <div className="grid size-[18px] place-items-center rounded-sm bg-accent-soft text-accent">
           <Sparkles className="size-2.5" />
         </div>
-        <div className="border border-hairline bg-panel-3 px-2 py-1 text-[10.5px]">
+        <div className="rounded-sm bg-panel-3 px-2 py-1 text-[10.5px]">
           What would you like to edit?
         </div>
       </div>
       <div className="ml-auto max-w-[80%]">
-        <div className="border border-accent bg-accent-soft px-2 py-1 text-[10.5px] text-accent">
+        <div className="rounded-sm bg-accent-soft px-2 py-1 text-[10.5px] text-accent">
           Make a 60-second viral hook
         </div>
       </div>
@@ -144,12 +144,12 @@ function DropArt() {
 
 function ResultArt() {
   return (
-    <div className="flex h-full w-full flex-col gap-1.5 border border-hairline bg-panel-2 px-3.5 py-3.5 text-left">
+    <div className="flex h-full w-full flex-col gap-1.5 rounded-sm bg-panel-2 px-3.5 py-3.5 text-left">
       <div className="flex gap-1.5">
         <div className="grid size-[18px] place-items-center rounded-sm bg-accent-soft text-accent">
           <Sparkles className="size-2.5" />
         </div>
-        <div className="flex-1 border border-hairline bg-panel-3 px-2 py-1 font-mono text-[9.5px]">
+        <div className="flex-1 rounded-sm bg-panel-3 px-2 py-1 font-mono text-[9.5px]">
           <div className="flex items-center gap-1 text-success">
             <CircleCheck className="size-2.5" />
             <span>build_timeline</span>

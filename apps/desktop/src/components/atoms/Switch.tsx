@@ -22,7 +22,7 @@ export function Switch({ on, onChange, size = "md", disabled, label }: SwitchPro
       onClick={() => !disabled && onChange?.(!on)}
       style={{ width, height }}
       className={cn(
-        "relative rounded-full border border-hairline p-[2px] transition-colors",
+        "relative rounded-full p-[2px] transition-colors",
         on ? "bg-accent" : "bg-panel-3",
         disabled && "cursor-not-allowed opacity-50",
       )}

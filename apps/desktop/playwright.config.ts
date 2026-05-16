@@ -5,6 +5,7 @@ export default defineConfig({
   timeout: 60_000,
   retries: 0,
   reporter: "list",
+  globalTeardown: "./tests/e2e/globalTeardown.ts",
   use: {
     baseURL: "http://localhost:1420",
     trace: "retain-on-failure",

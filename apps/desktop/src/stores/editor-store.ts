@@ -131,6 +131,8 @@ interface EditorStore {
   playhead: number;
   isPlaying: boolean;
   selectedClipId: string | null;
+  inPoint: number | null;
+  outPoint: number | null;
   isAutoEditing: boolean;
   isExporting: boolean;
   lastExportUrl: string | null;
@@ -143,11 +145,16 @@ interface EditorStore {
   setPlayhead: (seconds: number) => void;
   setPlaying: (playing: boolean) => void;
   selectClip: (id: string | null) => void;
+  setInPoint: (seconds: number | null) => void;
+  setOutPoint: (seconds: number | null) => void;
+  clearInOut: () => void;
   setAutoEditing: (v: boolean) => void;
   setExporting: (v: boolean) => void;
   setLastExportUrl: (url: string | null) => void;
   trimClip: (clipId: string, inSeconds: number, outSeconds: number) => void;
   deleteClip: (clipId: string) => void;
+  splitClipAtPlayhead: (clipId: string) => void;
+  rippleDeleteClip: (clipId: string) => void;
   addCaption: (caption: Caption) => void;
   addImageStill: (still: ImageStill) => void;
   addClip: (clip: Clip, trackIndex?: number) => void;
@@ -173,6 +180,8 @@ const sessionInitial = {
   playhead: 0,
   isPlaying: false,
   selectedClipId: null,
+  inPoint: null,
+  outPoint: null,
   isAutoEditing: false,
   isExporting: false,
   lastExportUrl: null,
@@ -181,7 +190,7 @@ const sessionInitial = {
 export const useEditorStore = create<EditorStore>()(
   persist(
     (set) => ({
-      provider: "gemini",
+      provider: "local",
       setProvider: (provider) => set({ provider }),
 
       currentView: "splash",
@@ -253,6 +262,9 @@ export const useEditorStore = create<EditorStore>()(
       setPlayhead: (seconds) => set({ playhead: seconds }),
       setPlaying: (playing) => set({ isPlaying: playing }),
       selectClip: (id) => set({ selectedClipId: id }),
+      setInPoint: (seconds) => set({ inPoint: seconds }),
+      setOutPoint: (seconds) => set({ outPoint: seconds }),
+      clearInOut: () => set({ inPoint: null, outPoint: null }),
       setAutoEditing: (v) => set({ isAutoEditing: v }),
       setExporting: (v) => set({ isExporting: v }),
       setLastExportUrl: (url) => set({ lastExportUrl: url }),
@@ -282,6 +294,66 @@ export const useEditorStore = create<EditorStore>()(
                 clips: t.clips?.filter((c) => c.id !== clipId),
               })),
             },
+            selectedClipId: s.selectedClipId === clipId ? null : s.selectedClipId,
+          };
+        }),
+      splitClipAtPlayhead: (clipId) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          const ph = s.playhead;
+          let didSplit = false;
+          const tracks = s.timeline.tracks.map((t) => {
+            if (!t.clips) return t;
+            const next: Clip[] = [];
+            for (const c of t.clips) {
+              const dur = c.out - c.in;
+              const end = c.start + dur;
+              if (c.id !== clipId || ph <= c.start || ph >= end) {
+                next.push(c);
+                continue;
+              }
+              const offset = ph - c.start;
+              const splitSource = c.in + offset;
+              next.push({ ...c, out: splitSource });
+              next.push({
+                ...c,
+                id: `${c.id}-b-${Math.round(ph * 100)}`,
+                in: splitSource,
+                out: c.out,
+                start: ph,
+              });
+              didSplit = true;
+            }
+            return { ...t, clips: next };
+          });
+          if (!didSplit) return s;
+          return { timeline: { ...s.timeline, tracks } };
+        }),
+      rippleDeleteClip: (clipId) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          let removedDuration = 0;
+          let removedStart = Infinity;
+          const tracks = s.timeline.tracks.map((t) => {
+            if (!t.clips) return t;
+            const target = t.clips.find((c) => c.id === clipId);
+            if (target) {
+              removedDuration = Math.max(removedDuration, target.out - target.in);
+              removedStart = Math.min(removedStart, target.start);
+            }
+            return {
+              ...t,
+              clips: t.clips
+                .filter((c) => c.id !== clipId)
+                .map((c) =>
+                  removedDuration > 0 && c.start > removedStart
+                    ? { ...c, start: Math.max(removedStart, c.start - removedDuration) }
+                    : c,
+                ),
+            };
+          });
+          return {
+            timeline: { ...s.timeline, tracks },
             selectedClipId: s.selectedClipId === clipId ? null : s.selectedClipId,
           };
         }),
@@ -378,12 +450,19 @@ export const useEditorStore = create<EditorStore>()(
     }),
     {
       name: "frameos-editor",
+      version: 1,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         provider: state.provider,
         projects: state.projects,
         activeProjectId: state.activeProjectId,
       }),
+      migrate: (persisted, version) => {
+        if (version < 1 && persisted && typeof persisted === "object") {
+          return { ...persisted, provider: "local" };
+        }
+        return persisted;
+      },
     },
   ),
 );

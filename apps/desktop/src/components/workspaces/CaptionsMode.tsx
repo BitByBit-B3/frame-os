@@ -91,7 +91,7 @@ export function CaptionsMode() {
                   }}
                 >
                   <div
-                    className="relative grid h-12 place-items-center border border-hairline"
+                    className="relative grid h-12 place-items-center rounded-sm"
                     style={{ background: "#0a0a0c" }}
                   >
                     <div
@@ -142,7 +142,7 @@ export function CaptionsMode() {
           <div className="flex-1" />
           <button
             type="button"
-            className="inline-flex h-[18px] items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-1.5 text-[10px] text-fg-default hover:bg-panel-3"
+            className="inline-flex h-[18px] items-center gap-1 rounded-sm bg-panel-2 px-1.5 text-[10px] text-fg-default hover:bg-panel-3"
           >
             All clips
             <ChevronDown className="size-2.5" />
@@ -226,7 +226,7 @@ export function CaptionsMode() {
                 style={{ left: 12, right: 12, bottom: "22%" }}
               >
                 <div
-                  className="rounded-sm border border-hairline bg-black/40 px-3 py-1.5 font-mono text-[10px] text-white/70"
+                  className="rounded-sm bg-black/40 px-3 py-1.5 font-mono text-[10px] text-white/70"
                 >
                   no captions yet
                 </div>

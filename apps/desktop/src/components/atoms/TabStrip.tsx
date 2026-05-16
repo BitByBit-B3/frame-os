@@ -17,7 +17,7 @@ export function TabStrip({ tabs, active, onChange, size = "sm", className }: Tab
   return (
     <div
       className={cn(
-        "inline-flex items-center rounded-sm border border-hairline bg-input p-[1px]",
+        "inline-flex items-center rounded-sm bg-input p-[1px]",
         size === "lg" ? "h-[26px]" : "h-[22px]",
         className,
       )}

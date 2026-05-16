@@ -39,7 +39,7 @@ export function ProviderToggle() {
       <button
         type="button"
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex h-5 items-center gap-1.5 rounded-sm border border-hairline bg-panel-2 px-2 font-mono text-[10.5px] text-fg-muted transition-colors hover:bg-panel-3 hover:text-fg-default"
+        className="inline-flex h-5 items-center gap-1.5 rounded-sm bg-panel-2 px-2 font-mono text-[10.5px] text-fg-muted transition-colors hover:bg-panel-3 hover:text-fg-default"
       >
         <span
           className={cn(

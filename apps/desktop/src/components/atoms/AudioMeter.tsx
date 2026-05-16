@@ -21,7 +21,7 @@ export function AudioMeter({
         width: vertical ? width : "100%",
         height: vertical ? height : 6,
       }}
-      className="flex border border-hairline bg-[#0a0a0c] p-px"
+      className="flex bg-[#0a0a0c] p-px"
       data-direction={vertical ? "column-reverse" : "row"}
     >
       <div

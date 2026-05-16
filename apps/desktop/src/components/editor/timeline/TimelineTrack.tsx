@@ -186,7 +186,7 @@ function MicroButton({ children, title }: { children: React.ReactNode; title: st
     <button
       type="button"
       title={title}
-      className="grid h-3.5 w-3.5 place-items-center rounded-[2px] border border-hairline bg-panel-2 font-mono text-[8px] font-bold text-fg-subtle"
+      className="grid h-3.5 w-3.5 place-items-center rounded-[2px] bg-panel-2 font-mono text-[8px] font-bold text-fg-subtle"
     >
       {children}
     </button>

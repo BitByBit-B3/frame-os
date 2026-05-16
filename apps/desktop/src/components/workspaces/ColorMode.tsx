@@ -185,7 +185,7 @@ export function ColorMode() {
           <div className="flex-1" />
           <button
             type="button"
-            className="inline-flex h-[18px] items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-1.5 text-[10px] text-fg-default hover:bg-panel-3"
+            className="inline-flex h-[18px] items-center gap-1 rounded-sm bg-panel-2 px-1.5 text-[10px] text-fg-default hover:bg-panel-3"
           >
             <ContrastIcon className="size-3" />
             Before/After
@@ -255,7 +255,7 @@ export function ColorMode() {
           <SectionHead>Selection</SectionHead>
           <div className="flex flex-1 items-center gap-2">
             <div
-              className="flex w-32 flex-col gap-1 rounded-sm border border-hairline bg-panel-2 p-1.5 text-[10px]"
+              className="flex w-32 flex-col gap-1 rounded-sm bg-panel-2 p-1.5 text-[10px]"
             >
               <div className="font-medium text-fg-default">
                 {selectedClip ? selectedClip.source.split("/").pop() : "no clip selected"}
@@ -405,7 +405,7 @@ function ColorWheels({ disabled }: { disabled: boolean }) {
 function Parade({ channels }: { channels: ParadeChannel[] }) {
   return (
     <div
-      className="grid grid-cols-3 gap-1.5 rounded-sm border border-hairline p-1.5"
+      className="grid grid-cols-3 gap-1.5 rounded-sm p-1.5"
       style={{ background: "#0a0a0c", height: 110, minWidth: 200 }}
     >
       {channels.map((ch, i) => (

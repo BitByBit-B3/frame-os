@@ -21,7 +21,7 @@ export function UserMsg({ msg }: UserMsgProps) {
           ))}
         </div>
       )}
-      <div className="max-w-[85%] rounded-sm border border-hairline bg-panel-2 px-2.5 py-1.5 text-[11.5px] leading-snug">
+      <div className="max-w-[85%] rounded-sm bg-panel-2 px-2.5 py-1.5 text-[11.5px] leading-snug">
         {msg.text}
       </div>
     </div>

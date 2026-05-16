@@ -71,14 +71,14 @@ export function AsstMsg({
             <button
               type="button"
               onClick={onRevert}
-              className="inline-flex h-[18px] items-center gap-1 rounded-sm border border-hairline px-1.5 text-[10px] text-fg-muted hover:text-fg-default"
+              className="inline-flex h-[18px] items-center gap-1 rounded-sm px-1.5 text-[10px] text-fg-muted hover:bg-panel-3 hover:text-fg-default"
             >
               <Undo2 className="size-2.5" /> Revert
             </button>
             <button
               type="button"
               onClick={onPinMoment}
-              className="inline-flex h-[18px] items-center gap-1 rounded-sm border border-hairline px-1.5 text-[10px] text-fg-muted hover:text-fg-default"
+              className="inline-flex h-[18px] items-center gap-1 rounded-sm px-1.5 text-[10px] text-fg-muted hover:bg-panel-3 hover:text-fg-default"
             >
               <Pin className="size-2.5" /> Pin moment
             </button>

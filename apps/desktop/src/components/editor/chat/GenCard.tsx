@@ -51,7 +51,7 @@ export function GenCard({ card, onCancel }: GenCardProps) {
             <button
               type="button"
               onClick={onCancel}
-              className="h-4 rounded-sm border border-hairline px-1.5 text-[9.5px] text-fg-muted hover:text-fg-default"
+              className="h-4 rounded-sm bg-panel-3 px-1.5 text-[9.5px] text-fg-muted hover:bg-panel-4 hover:text-fg-default"
             >
               Cancel
             </button>

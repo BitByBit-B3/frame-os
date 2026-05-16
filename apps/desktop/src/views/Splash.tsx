@@ -321,7 +321,7 @@ function LaunchCard({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-2.5 rounded-sm border border-hairline bg-panel px-3 py-2 text-left transition-colors hover:border-border hover:bg-panel-2"
+      className="flex w-full items-center gap-2.5 rounded-sm bg-panel px-3 py-2 text-left transition-colors hover:bg-panel-2"
     >
       <div
         className={cn(

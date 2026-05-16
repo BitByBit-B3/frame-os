@@ -48,7 +48,7 @@ export function ToolCard({ tool }: ToolCardProps) {
   const argEntries = Object.entries(tool.args).slice(0, 3);
 
   return (
-    <div className="rounded-sm border border-hairline bg-panel-2 px-2 py-1.5 text-[10.5px]">
+    <div className="rounded-sm bg-panel-2 px-2 py-1.5 text-[10.5px]">
       <div className="flex items-center gap-1.5">
         <StatusIcon status={tool.status} />
         <span className="font-mono font-medium text-fg-strong">{tool.name}</span>

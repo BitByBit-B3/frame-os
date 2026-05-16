@@ -93,10 +93,10 @@ export function AIToolsPanel({ onPick, scope = "all" }: AIToolsPanelProps) {
                     type="button"
                     onClick={() => onPick(tool)}
                     className={cn(
-                      "flex cursor-pointer items-center gap-1.5 rounded-sm border px-2 py-1.5 text-left transition-colors",
+                      "flex cursor-pointer items-center gap-1.5 rounded-sm px-2 py-1.5 text-left transition-colors",
                       tool.accent
-                        ? "border-accent bg-accent-soft"
-                        : "border-hairline bg-panel-2 hover:bg-panel-3",
+                        ? "bg-accent-soft text-accent"
+                        : "bg-panel-2 hover:bg-panel-3",
                     )}
                   >
                     <Icon

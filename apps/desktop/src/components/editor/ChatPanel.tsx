@@ -409,7 +409,7 @@ export function ChatPanel() {
     <div className="flex h-full min-h-0 flex-col">
       <div className="nle-scroll min-h-0 flex-1 px-3 pb-1.5 pt-2.5">
         {messages.length === 0 ? (
-          <EmptyChatHero />
+          <EmptyChatHero onPick={setInput} />
         ) : (
           <div className="flex flex-col gap-2.5">
             {messages.map((msg) => (
@@ -423,7 +423,7 @@ export function ChatPanel() {
                         ))}
                       </div>
                     )}
-                    <div className="max-w-[85%] rounded-sm border border-hairline bg-panel-2 px-2.5 py-1.5 text-[11.5px] leading-[1.45] text-fg-default">
+                    <div className="max-w-[85%] rounded-sm bg-panel-2 px-2.5 py-1.5 text-[11.5px] leading-[1.45] text-fg-default">
                       {msg.text}
                     </div>
                   </div>
@@ -463,7 +463,7 @@ export function ChatPanel() {
                       {msg.agentCards?.map((card) => (
                         <div
                           key={card.id}
-                          className="mt-1 rounded-sm border border-hairline bg-panel-2 px-2 py-1.5"
+                          className="mt-1 rounded-sm bg-panel-2 px-2 py-1.5"
                         >
                           <div className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wider text-fg-muted">
                             <AgentIcon role={card.role} />
@@ -655,7 +655,11 @@ function ComposerTBtn({ children, title, active, onClick }: ComposerTBtnProps) {
   );
 }
 
-function EmptyChatHero() {
+interface EmptyChatHeroProps {
+  onPick: (prompt: string) => void;
+}
+
+function EmptyChatHero({ onPick }: EmptyChatHeroProps) {
   return (
     <div className="flex flex-col gap-3 pt-2.5">
       <div className="flex size-[30px] items-center justify-center rounded-sm bg-accent-soft text-accent">
@@ -682,7 +686,8 @@ function EmptyChatHero() {
           <button
             key={prompt}
             type="button"
-            className="flex items-center gap-2 rounded-sm border border-hairline bg-panel-2 px-[9px] py-1.5 text-left text-[11px] text-fg-default transition-colors hover:bg-panel-3"
+            onClick={() => onPick(prompt)}
+            className="flex items-center gap-2 rounded-sm bg-panel-2 px-[9px] py-1.5 text-left text-[11px] text-fg-default transition-colors hover:bg-panel-3"
           >
             <Sparkles className="size-[11px] text-accent" />
             {prompt}

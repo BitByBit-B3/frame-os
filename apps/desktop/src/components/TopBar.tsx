@@ -41,6 +41,7 @@ export function TopBar({
   const workspace = useEditorStore((s) => s.workspace);
   const setWorkspace = useEditorStore((s) => s.setWorkspace);
   const project = useEditorStore((s) => s.project);
+  const toggleCommandPalette = useEditorStore((s) => s.toggleCommandPalette);
   const [aiOpen, setAiOpen] = useState(false);
 
   function pickTool(_tool: AITool) {
@@ -58,7 +59,12 @@ export function TopBar({
         <ChevronLeft className="size-3" />
       </button>
 
-      <div className="flex min-w-[200px] items-center gap-1.5 font-medium text-fg-strong">
+      <button
+        type="button"
+        title="Back to projects"
+        onClick={() => setCurrentView("splash")}
+        className="flex min-w-[200px] items-center gap-1.5 rounded-sm px-1 font-medium text-fg-strong transition-colors hover:bg-panel-3"
+      >
         <div className="grid size-[18px] place-items-center rounded-sm bg-accent text-[10px] font-bold text-white">
           F
         </div>
@@ -71,9 +77,9 @@ export function TopBar({
         )}
         <span className="text-fg-faint">.</span>
         <span className="font-normal text-fg-subtle">{resolutionLabel}</span>
-      </div>
+      </button>
 
-      <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-0 rounded-md border border-hairline bg-panel p-[2px]">
+      <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center gap-0 rounded-md bg-panel p-[2px]">
         {WORKSPACES.map((tab) => (
           <button
             key={tab.id}
@@ -85,7 +91,7 @@ export function TopBar({
             className={cn(
               "h-[22px] rounded-sm px-3 text-[11px] font-medium transition-colors",
               workspace === tab.id
-                ? "bg-panel-3 text-fg-strong shadow-[inset_0_0_0_1px_var(--hairline)]"
+                ? "bg-panel-3 text-fg-strong"
                 : "text-fg-muted hover:text-fg-default",
             )}
           >
@@ -105,7 +111,7 @@ export function TopBar({
             onClick={() => setAiOpen((o) => !o)}
             title="AI Tools (Cmd+Shift+A)"
             className={cn(
-              "inline-flex h-5 items-center gap-1 rounded-sm border border-hairline px-1.5 text-[10.5px] font-medium transition-colors",
+              "inline-flex h-5 items-center gap-1 rounded-sm px-1.5 text-[10.5px] font-medium transition-colors",
               aiOpen
                 ? "bg-accent-soft text-accent"
                 : "bg-panel-2 text-fg-default hover:bg-panel-3 hover:text-fg-strong",
@@ -137,16 +143,21 @@ export function TopBar({
             </div>
           )}
         </div>
-        <span className="inline-flex h-[22px] items-center gap-1 px-1.5 font-mono text-[10.5px] text-fg-muted">
+        <button
+          type="button"
+          title="Open command palette"
+          onClick={toggleCommandPalette}
+          className="inline-flex h-[22px] items-center gap-1 rounded-sm px-1.5 font-mono text-[10.5px] text-fg-muted transition-colors hover:bg-panel-3 hover:text-fg-strong"
+        >
           <Kbd>{"⌘"}</Kbd>
           <Kbd>K</Kbd>
-        </span>
+        </button>
         <button
           type="button"
           onClick={onExport}
           disabled={exportDisabled}
           className={cn(
-            "inline-flex h-6 items-center gap-1 rounded-sm border border-accent bg-accent px-2.5 text-[11px] font-medium text-white transition-colors hover:bg-accent-hover hover:border-accent-hover",
+            "inline-flex h-6 items-center gap-1 rounded-sm bg-accent px-2.5 text-[11px] font-medium text-white transition-colors hover:bg-accent-hover",
             exportDisabled && "cursor-not-allowed opacity-40",
           )}
         >

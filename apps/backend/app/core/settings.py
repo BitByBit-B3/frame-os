@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     ollama_embed_model: str = "nomic-embed-text"
     ollama_multimodal_model: str = "gemma3:4b"
 
-    default_llm_provider: str = "gemini"
+    default_llm_provider: str = "local"
 
     whisper_model: str = "base.en"
     whisper_device: str = "cpu"

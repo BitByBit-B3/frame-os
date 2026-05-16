@@ -183,7 +183,7 @@ export function Preview() {
       return (
         <div className="relative flex h-full items-center justify-center bg-[#0a0a0c] p-3">
           <div
-            className="overflow-hidden border border-hairline bg-black"
+            className="overflow-hidden bg-black"
             style={{
               width: "100%",
               maxWidth: 768,
@@ -230,7 +230,7 @@ export function Preview() {
           </div>
           {autoBuilding && (
             <div className="absolute inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm">
-              <div className="flex items-center gap-2.5 rounded-sm border border-hairline bg-panel-2 px-4 py-2.5 text-[11.5px] text-fg-default shadow-xl">
+              <div className="flex items-center gap-2.5 rounded-sm bg-panel-2 px-4 py-2.5 text-[11.5px] text-fg-default shadow-xl">
                 <Loader2 className="size-3.5 animate-spin text-accent" />
                 Building timeline... (large files take 30-60s)
               </div>
@@ -246,7 +246,7 @@ export function Preview() {
     }
     return (
       <div className="flex h-full items-center justify-center bg-[#0a0a0c] p-3">
-        <div className="flex aspect-video w-full max-w-3xl items-center justify-center border border-hairline bg-panel-2">
+        <div className="flex aspect-video w-full max-w-3xl items-center justify-center rounded-sm bg-panel-2">
           <div className="flex flex-col items-center gap-1.5 text-fg-muted">
             <Film className="size-7 opacity-60" />
             <span className="text-[11.5px]">Drop a video and click it in the asset list</span>
@@ -264,7 +264,7 @@ export function Preview() {
   return (
     <div className="flex h-full items-center justify-center bg-[#0a0a0c] p-3">
       <div
-        className="overflow-hidden border border-hairline bg-black"
+        className="overflow-hidden bg-black"
         style={{
           width: "100%",
           maxWidth: 768,

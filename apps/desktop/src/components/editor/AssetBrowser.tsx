@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   Folder,
   Sparkles,
@@ -16,9 +16,11 @@ import {
 import { AssetsPanel } from "./AssetsPanel";
 import { ClipThumb } from "@/components/atoms/ClipThumb";
 import { CLIP_PALETTE } from "@/lib/palette";
+import { apiClient } from "@/lib/api";
 import {
   useEditorStore,
   type Asset,
+  type AssetKind,
   type GeneratedSource,
 } from "@/stores/editor-store";
 
@@ -147,22 +149,124 @@ export function AssetBrowser() {
       </div>
 
       <div className="nle-scroll min-h-0 flex-1">
-        {tab === "project" && <AssetsPanel />}
+        {tab === "project" && <AssetsPanel search={search} />}
         {tab === "generated" && <GeneratedTab search={search} />}
         {tab === "stock" && <EmptyStock />}
       </div>
 
       <div className="flex shrink-0 gap-1 border-t border-hairline p-1.5">
-        <button
-          type="button"
-          className="inline-flex h-6 flex-1 items-center justify-center gap-1 rounded-sm border border-hairline bg-panel-2 px-2 text-[11px] hover:bg-panel-3"
-        >
-          <Upload className="size-2.5" />
-          Import
-        </button>
+        <ImportButton />
         <ImportGenerateButton />
       </div>
     </div>
+  );
+}
+
+const IMPORT_IMAGE_EXT_RE = /\.(heic|heif|jpe?g|png|webp|gif|bmp|tiff?|avif)$/i;
+const IMPORT_AUDIO_EXT_RE = /\.(mp3|wav|m4a|aac|flac|ogg|opus|wma)$/i;
+const IMPORT_VIDEO_EXT_RE = /\.(mp4|mov|m4v|webm|mkv|avi|flv|wmv|mpeg|mpg|3gp)$/i;
+
+function importGuessKindFromFile(file: File): AssetKind {
+  if (file.type.startsWith("image/") || IMPORT_IMAGE_EXT_RE.test(file.name)) return "image";
+  if (file.type.startsWith("audio/") || IMPORT_AUDIO_EXT_RE.test(file.name)) return "audio";
+  return "video";
+}
+
+function importFallbackContentType(name: string): string {
+  if (IMPORT_IMAGE_EXT_RE.test(name)) return "image/jpeg";
+  if (IMPORT_AUDIO_EXT_RE.test(name)) return "audio/mpeg";
+  if (IMPORT_VIDEO_EXT_RE.test(name)) return "video/mp4";
+  return "application/octet-stream";
+}
+
+function ImportButton() {
+  const inputRef = useRef<HTMLInputElement | null>(null);
+  const addAsset = useEditorStore((s) => s.addAsset);
+  const updateAsset = useEditorStore((s) => s.updateAsset);
+
+  const handleFiles = useCallback(
+    async (files: FileList | null) => {
+      if (!files || files.length === 0) return;
+      const projectId = useEditorStore.getState().activeProjectId;
+      for (const file of Array.from(files)) {
+        const tempId = crypto.randomUUID();
+        const guessedKind = importGuessKindFromFile(file);
+        const placeholder: Asset = {
+          id: tempId,
+          filename: file.name,
+          sizeBytes: file.size,
+          signedUrl: "",
+          geminiFileName: null,
+          durationSeconds: null,
+          contentType: file.type || importFallbackContentType(file.name),
+          kind: guessedKind,
+          status: "uploading",
+          pipeline: {
+            upload: "running",
+            transcript: "idle",
+            frames: "idle",
+            timeline: "idle",
+          },
+        };
+        addAsset(placeholder);
+        try {
+          const result = await apiClient.uploadAsset(file, { projectId });
+          updateAsset(tempId, {
+            id: result.asset_id,
+            filename: result.filename,
+            sizeBytes: result.size_bytes,
+            signedUrl: result.signed_url,
+            geminiFileName: result.gemini_file_name,
+            durationSeconds: result.duration_seconds,
+            contentType: result.content_type,
+            kind: result.kind,
+            status: "ready",
+            pipeline: {
+              upload: "ok",
+              transcript: "idle",
+              frames: "idle",
+              timeline: "idle",
+            },
+          });
+        } catch (err) {
+          updateAsset(tempId, {
+            status: "failed",
+            pipeline: {
+              upload: "failed",
+              transcript: "idle",
+              frames: "idle",
+              timeline: "idle",
+            },
+          });
+          console.error("import failed", err);
+        }
+      }
+    },
+    [addAsset, updateAsset],
+  );
+
+  return (
+    <>
+      <input
+        ref={inputRef}
+        type="file"
+        accept="video/*,image/*,audio/*"
+        multiple
+        hidden
+        onChange={(e) => {
+          void handleFiles(e.target.files);
+          e.target.value = "";
+        }}
+      />
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        className="inline-flex h-6 flex-1 items-center justify-center gap-1 rounded-sm bg-panel-2 px-2 text-[11px] hover:bg-panel-3"
+      >
+        <Upload className="size-2.5" />
+        Import
+      </button>
+    </>
   );
 }
 
@@ -211,7 +315,7 @@ function GeneratedTab({ search }: { search: string }) {
           <button
             type="button"
             onClick={() => setCurrentView("broll-studio")}
-            className="inline-flex h-6 items-center gap-1 rounded-sm border border-accent bg-accent-soft px-2 text-[10.5px] text-accent hover:bg-accent hover:text-white"
+            className="inline-flex h-6 items-center gap-1 rounded-sm bg-accent-soft px-2 text-[10.5px] text-accent hover:bg-accent hover:text-white"
           >
             <Film className="size-2.5" />
             B-roll Studio
@@ -219,7 +323,7 @@ function GeneratedTab({ search }: { search: string }) {
           <button
             type="button"
             onClick={() => setCurrentView("thumbnail-studio")}
-            className="inline-flex h-6 items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-2 text-[10.5px] text-fg-default hover:bg-panel-3"
+            className="inline-flex h-6 items-center gap-1 rounded-sm bg-panel-2 px-2 text-[10.5px] text-fg-default hover:bg-panel-3"
           >
             <ImageIcon className="size-2.5" />
             Thumbnails
@@ -343,7 +447,7 @@ function AssetTile({ asset, idx }: { asset: GeneratedDisplayAsset; idx: number }
 
 function AssetRow({ asset }: { asset: GeneratedDisplayAsset }) {
   return (
-    <div className="flex items-center gap-1.5 border border-hairline bg-panel-2 p-1 text-[10.5px]">
+    <div className="flex items-center gap-1.5 bg-panel-2 p-1 text-[10.5px]">
       <div
         className="grid size-6 shrink-0 place-items-center"
         style={{ background: "#1c2840", color: "var(--accent)" }}

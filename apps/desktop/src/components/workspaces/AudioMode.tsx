@@ -319,11 +319,7 @@ function EmptyAudio() {
 function MusicRow({ track }: { track: MusicTrackDisplay }) {
   return (
     <div
-      className="flex cursor-pointer items-center gap-1.5 rounded-sm p-1.5"
-      style={{
-        background: "var(--bg-panel-2)",
-        border: "1px solid var(--hairline)",
-      }}
+      className="flex cursor-pointer items-center gap-1.5 rounded-sm bg-panel-2 p-1.5 hover:bg-panel-3"
     >
       <button
         type="button"
@@ -372,7 +368,7 @@ function MixerChannel({ channel }: { channel: MixerChannelData }) {
       </div>
 
       <div
-        className="rounded-sm border border-hairline py-0.5 text-center font-mono text-[10px] text-fg-default"
+        className="rounded-sm py-0.5 text-center font-mono text-[10px] text-fg-default"
         style={{ background: "#0a0a0c" }}
       >
         {channel.vol >= 0 ? "+" : ""}
@@ -394,7 +390,7 @@ function Fader({ value = 0 }: { value?: number }) {
   const ticks = [0, 0.1, 0.2, 0.3, 0.5, 0.7, 1];
   return (
     <div
-      className="relative flex w-7 flex-col rounded-sm border border-hairline"
+      className="relative flex w-7 flex-col rounded-sm"
       style={{ background: "#0a0a0c" }}
     >
       {ticks.map((t) => (
@@ -444,7 +440,7 @@ function ChannelButton({ children }: { children: React.ReactNode }) {
   return (
     <button
       type="button"
-      className="inline-flex h-[18px] min-w-[22px] items-center justify-center rounded-sm border border-hairline bg-panel-2 px-1.5 text-[10px] text-fg-default hover:bg-panel-3"
+      className="inline-flex h-[18px] min-w-[22px] items-center justify-center rounded-sm bg-panel-2 px-1.5 text-[10px] text-fg-default hover:bg-panel-3"
     >
       {children}
     </button>

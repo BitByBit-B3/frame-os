@@ -206,7 +206,7 @@ export function ThumbnailStudio() {
           <div className="nle-scroll flex min-h-0 flex-1 flex-col gap-1 p-2.5">
             <SectionHead>Chapters</SectionHead>
             {chapters.length === 0 ? (
-              <div className="rounded-sm border border-hairline bg-panel-2 px-2 py-3 text-center text-[10.5px] text-fg-muted">
+              <div className="rounded-sm bg-panel-2 px-2 py-3 text-center text-[10.5px] text-fg-muted">
                 No chapter markers yet
               </div>
             ) : (
@@ -217,14 +217,13 @@ export function ThumbnailStudio() {
                     key={chapter.id}
                     type="button"
                     onClick={() => setActiveChapter(chapter.id)}
-                    className="flex cursor-pointer items-center gap-1.5 rounded-sm p-1 text-left"
+                    className="flex cursor-pointer items-center gap-1.5 rounded-sm p-1 text-left transition-colors hover:bg-panel-3"
                     style={{
                       background: isActive ? "var(--accent-soft)" : "var(--bg-panel-2)",
-                      border: `1px solid ${isActive ? "var(--accent)" : "var(--hairline)"}`,
                     }}
                   >
                     <div
-                      className="grid h-7 w-12 place-items-center rounded-sm border border-hairline bg-panel-3 text-fg-muted"
+                      className="grid h-7 w-12 place-items-center rounded-sm bg-panel-3 text-fg-muted"
                       style={{ flexShrink: 0 }}
                     >
                       <Film className="size-3" />
@@ -270,7 +269,7 @@ export function ThumbnailStudio() {
                 type="button"
                 onClick={() => void generateBatch()}
                 disabled={bulkBusy}
-                className="inline-flex h-6 items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-2 text-[11px] hover:bg-panel-3 disabled:opacity-60"
+                className="inline-flex h-6 items-center gap-1 rounded-sm bg-panel-2 px-2 text-[11px] hover:bg-panel-3 disabled:opacity-60"
               >
                 {bulkBusy ? (
                   <Loader2 className="size-3 animate-spin" />
@@ -330,11 +329,10 @@ export function ThumbnailStudio() {
                       key={s}
                       type="button"
                       onClick={() => setStylePreset(s)}
-                      className="rounded-sm px-2 py-1.5 text-[10.5px]"
+                      className="rounded-sm px-2 py-1.5 text-[10.5px] transition-colors hover:bg-panel-3"
                       style={{
                         background: isActive ? "var(--accent-soft)" : "var(--bg-panel-2)",
                         color: isActive ? "var(--accent)" : "var(--fg-default)",
-                        border: `1px solid ${isActive ? "var(--accent)" : "var(--hairline)"}`,
                       }}
                     >
                       {s}

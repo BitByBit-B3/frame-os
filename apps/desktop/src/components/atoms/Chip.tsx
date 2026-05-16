@@ -17,7 +17,7 @@ export function Chip({ children, onClick, active, className, type = "button", ti
       title={title}
       onClick={onClick}
       className={cn(
-        "inline-flex h-[22px] items-center whitespace-nowrap rounded-sm border border-hairline px-[9px] text-[10.5px] font-medium transition-colors",
+        "inline-flex h-[22px] items-center whitespace-nowrap rounded-sm px-[9px] text-[10.5px] font-medium transition-colors",
         active
           ? "bg-accent-soft text-accent"
           : "bg-panel-2 text-fg-muted hover:text-fg-default",

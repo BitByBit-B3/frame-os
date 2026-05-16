@@ -143,7 +143,7 @@ export function DeliverMode() {
           <SectionHead>Render queue</SectionHead>
           <div className="flex-1" />
           {renderJobs.length > 0 && (
-            <span className="inline-flex h-[18px] items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-1.5 text-[10px] text-fg-muted">
+            <span className="inline-flex h-[18px] items-center gap-1 rounded-sm bg-panel-2 px-1.5 text-[10px] text-fg-muted">
               <span
                 className="size-[5px] rounded-full"
                 style={{
@@ -180,7 +180,7 @@ function EmptyRenderQueue() {
 
 function RenderJobRow({ job }: { job: RenderJob }) {
   return (
-    <div className="rounded-sm border border-hairline bg-panel-2 p-2.5">
+    <div className="rounded-sm bg-panel-2 p-2.5">
       <div className="flex items-center gap-2">
         <Film className="size-3 text-fg-muted" />
         <span className="font-mono text-[11px] font-medium">{job.name}</span>
@@ -215,7 +215,7 @@ function RenderJobRow({ job }: { job: RenderJob }) {
                 href={job.signedUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex h-[18px] items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-1.5 text-[10px] text-fg-default hover:bg-panel-3"
+                className="inline-flex h-[18px] items-center gap-1 rounded-sm bg-panel-2 px-1.5 text-[10px] text-fg-default hover:bg-panel-3"
               >
                 Open
               </a>
@@ -275,7 +275,7 @@ function DropdownButton({ children }: { children: React.ReactNode }) {
   return (
     <button
       type="button"
-      className="inline-flex h-5 items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-1.5 text-[10.5px] text-fg-default hover:bg-panel-3"
+      className="inline-flex h-5 items-center gap-1 rounded-sm bg-panel-2 px-1.5 text-[10.5px] text-fg-default hover:bg-panel-3"
     >
       {children}
       <ChevronDown className="size-2.5" />

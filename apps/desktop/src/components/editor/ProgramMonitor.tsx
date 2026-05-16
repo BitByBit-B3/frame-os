@@ -64,7 +64,7 @@ export function ProgramMonitor({ onPinMoment }: ProgramMonitorProps) {
           </span>
         </div>
 
-        <div className="pointer-events-none absolute left-1/2 top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 border border-white/30" />
+        <div className="pointer-events-none absolute left-1/2 top-1/2 size-2 -translate-x-1/2 -translate-y-1/2 border border-white/15" />
 
         {activeCaption && (
           <div className="absolute inset-x-0 bottom-[14%] flex justify-center px-3">
@@ -89,7 +89,7 @@ export function ProgramMonitor({ onPinMoment }: ProgramMonitorProps) {
             type="button"
             title="Pin this moment to chat"
             onClick={onPinMoment}
-            className="absolute bottom-2 left-1/2 -translate-x-1/2 inline-flex items-center gap-1 rounded-sm border border-white/15 bg-black/70 px-2 py-1 text-[10px] text-white transition-colors hover:bg-accent"
+            className="absolute bottom-2 left-1/2 -translate-x-1/2 inline-flex items-center gap-1 rounded-sm bg-black/70 px-2 py-1 text-[10px] text-white transition-colors hover:bg-accent"
           >
             <Pin className="size-2.5" />
             Pin moment

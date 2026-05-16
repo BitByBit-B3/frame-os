@@ -8,13 +8,35 @@ import {
   Loader2,
   CircleAlert,
 } from "lucide-react";
-import { useDropzone } from "react-dropzone";
+import { useDropzone, type FileRejection } from "react-dropzone";
 import { Chip } from "@/components/atoms/Chip";
 import { apiClient } from "@/lib/api";
-import { useEditorStore, type Asset, type Project } from "@/stores/editor-store";
+import {
+  useEditorStore,
+  type Asset,
+  type AssetKind,
+  type Project,
+} from "@/stores/editor-store";
 import { cn } from "@/lib/utils";
 
 type WizardStep = "drop" | "goal" | "analyze";
+
+const IMAGE_EXT_RE = /\.(heic|heif|jpe?g|png|webp|gif|bmp|tiff?|avif)$/i;
+const AUDIO_EXT_RE = /\.(mp3|wav|m4a|aac|flac|ogg|opus|wma)$/i;
+const VIDEO_EXT_RE = /\.(mp4|mov|m4v|webm|mkv|avi|flv|wmv|mpeg|mpg|3gp)$/i;
+
+function guessKindFromFile(file: File): AssetKind {
+  if (file.type.startsWith("image/") || IMAGE_EXT_RE.test(file.name)) return "image";
+  if (file.type.startsWith("audio/") || AUDIO_EXT_RE.test(file.name)) return "audio";
+  return "video";
+}
+
+function fallbackContentType(name: string): string {
+  if (IMAGE_EXT_RE.test(name)) return "image/jpeg";
+  if (AUDIO_EXT_RE.test(name)) return "audio/mpeg";
+  if (VIDEO_EXT_RE.test(name)) return "video/mp4";
+  return "application/octet-stream";
+}
 
 const GOAL_CHIPS = [
   "60-sec viral hook",
@@ -29,6 +51,7 @@ export function Wizard() {
   const [file, setFile] = useState<File | null>(null);
   const [goal, setGoal] = useState<string>("5-min YouTube cut");
   const [freeform, setFreeform] = useState("");
+  const [dropError, setDropError] = useState<string | null>(null);
   const setCurrentView = useEditorStore((s) => s.setCurrentView);
   const addProject = useEditorStore((s) => s.addProject);
   const setActiveProject = useEditorStore((s) => s.setActiveProject);
@@ -39,16 +62,26 @@ export function Wizard() {
   const onDrop = useCallback((accepted: File[]) => {
     const first = accepted[0];
     if (first) {
+      setDropError(null);
       setFile(first);
       setStep("goal");
     }
   }, []);
 
+  const onDropRejected = useCallback((rejections: FileRejection[]) => {
+    const first = rejections[0];
+    const reason = first?.errors[0]?.message ?? "file rejected";
+    setDropError(`${first?.file.name ?? "file"}: ${reason}`);
+  }, []);
+
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
     onDrop,
+    onDropRejected,
     multiple: false,
     accept: {
-      "video/*": [".mp4", ".mov", ".mkv", ".webm"],
+      "video/*": [],
+      "image/*": [".heic", ".heif", ".HEIC", ".HEIF"],
+      "audio/*": [],
     },
   });
 
@@ -93,6 +126,7 @@ export function Wizard() {
     }
     if (file) {
       const tempId = crypto.randomUUID();
+      const guessedKind = guessKindFromFile(file);
       const placeholder: Asset = {
         id: tempId,
         filename: file.name,
@@ -100,8 +134,8 @@ export function Wizard() {
         signedUrl: "",
         geminiFileName: null,
         durationSeconds: null,
-        contentType: file.type || "video/mp4",
-        kind: "video",
+        contentType: file.type || fallbackContentType(file.name),
+        kind: guessedKind,
         status: "uploading",
         pipeline: {
           upload: "running",
@@ -179,7 +213,7 @@ export function Wizard() {
         <button
           type="button"
           onClick={() => setCurrentView("splash")}
-          className="flex h-6 items-center gap-1 rounded-sm border border-transparent px-1.5 text-fg-muted transition-colors hover:bg-panel-3 hover:text-fg-strong"
+          className="flex h-6 items-center gap-1 rounded-sm px-1.5 text-fg-muted transition-colors hover:bg-panel-3 hover:text-fg-strong"
         >
           <X className="size-3" />
         </button>
@@ -192,6 +226,7 @@ export function Wizard() {
             getInputProps={getInputProps}
             isDragActive={isDragActive}
             onSample={handleSample}
+            error={dropError}
           />
         )}
         {step === "goal" && (
@@ -219,6 +254,7 @@ interface WizardDropProps {
   getInputProps: ReturnType<typeof useDropzone>["getInputProps"];
   isDragActive: boolean;
   onSample: () => void;
+  error: string | null;
 }
 
 function WizardDrop({
@@ -226,11 +262,12 @@ function WizardDrop({
   getInputProps,
   isDragActive,
   onSample,
+  error,
 }: WizardDropProps) {
   return (
     <div className="flex w-[500px] flex-col gap-3.5 text-center">
       <h1 className="text-[20px] font-bold tracking-tight text-fg-strong">
-        Drop a video
+        Drop a video, image, or audio
       </h1>
       <p className="text-[12px] text-fg-muted">
         FrameOS analyzes the full source — chapters, transcript, retention.
@@ -247,13 +284,13 @@ function WizardDrop({
         <input {...getInputProps()} />
         <Upload className="size-7 text-accent" />
         <div className="text-[13px] font-semibold text-fg-strong">
-          {isDragActive ? "Drop to begin" : "Drop a video file"}
+          {isDragActive ? "Drop to begin" : "Drop any media file"}
         </div>
         <div className="font-mono text-[10px] text-fg-muted">
-          MP4 · MOV · MKV · WebM · ProRes
+          MP4 · MOV · MKV · WebM · HEIC · PNG · JPG · MP3 · WAV
         </div>
         <div className="mt-1 flex gap-1.5">
-          <label className="inline-flex h-5 cursor-pointer items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-2 text-[10.5px] text-fg-default transition-colors hover:bg-panel-3">
+          <label className="inline-flex h-5 cursor-pointer items-center gap-1 rounded-sm bg-panel-2 px-2 text-[10.5px] text-fg-default transition-colors hover:bg-panel-3">
             Pick a file
           </label>
           <button
@@ -262,12 +299,18 @@ function WizardDrop({
               event.stopPropagation();
               onSample();
             }}
-            className="inline-flex h-5 items-center gap-1 rounded-sm border border-accent bg-accent px-2 text-[10.5px] font-medium text-white transition-colors hover:bg-accent-hover"
+            className="inline-flex h-5 items-center gap-1 rounded-sm bg-accent px-2 text-[10.5px] font-medium text-white transition-colors hover:bg-accent-hover"
           >
             Use sample
           </button>
         </div>
       </div>
+      {error && (
+        <div className="flex items-center gap-1.5 rounded-sm border border-danger/40 bg-[rgba(225,96,96,0.12)] px-3 py-2 text-[11px] text-danger">
+          <CircleAlert className="size-3" />
+          <span>{error}</span>
+        </div>
+      )}
     </div>
   );
 }
@@ -320,7 +363,7 @@ function WizardGoal({
         placeholder="or type your own goal"
         className="w-full resize-none border border-hairline bg-input px-2.5 py-2 text-[12px] text-fg-default outline-none placeholder:text-fg-subtle focus:border-accent"
       />
-      <div className="flex items-center gap-2 border border-hairline bg-panel px-2.5 py-2 text-[11px] text-fg-muted">
+      <div className="flex items-center gap-2 rounded-sm bg-panel px-2.5 py-2 text-[11px] text-fg-muted">
         <Film className="size-3 text-fg-muted" />
         <span>
           <span className="font-mono text-fg-strong">
@@ -341,14 +384,14 @@ function WizardGoal({
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex h-6 items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-2.5 text-[11px] text-fg-default transition-colors hover:bg-panel-3"
+          className="inline-flex h-6 items-center gap-1 rounded-sm bg-panel-2 px-2.5 text-[11px] text-fg-default transition-colors hover:bg-panel-3"
         >
           Back
         </button>
         <button
           type="button"
           onClick={onStart}
-          className="inline-flex h-6 items-center gap-1 rounded-sm border border-accent bg-accent px-2.5 text-[11px] font-medium text-white transition-colors hover:bg-accent-hover"
+          className="inline-flex h-6 items-center gap-1 rounded-sm bg-accent px-2.5 text-[11px] font-medium text-white transition-colors hover:bg-accent-hover"
         >
           <Sparkles className="size-3" />
           Start
@@ -406,7 +449,7 @@ function WizardAnalyze({ onComplete }: WizardAnalyzeProps) {
           {progress}%{progress < 100 ? ` · ~${Math.max(1, Math.round((100 - progress) / 4 / 5))}s` : ""}
         </span>
       </div>
-      <div className="flex flex-col gap-1 border border-hairline bg-panel px-3.5 py-3 text-left font-mono text-[10.5px]">
+      <div className="flex flex-col gap-1 rounded-sm bg-panel px-3.5 py-3 text-left font-mono text-[10.5px]">
         <div className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-fg-subtle">
           Live insights
         </div>

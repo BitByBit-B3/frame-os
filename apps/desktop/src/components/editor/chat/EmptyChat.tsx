@@ -58,7 +58,7 @@ export function EmptyChat({ onPick, assetLabel, assetDurationLabel }: EmptyChatP
             key={prompt}
             type="button"
             onClick={() => onPick(prompt)}
-            className="flex items-center gap-2 rounded-sm border border-hairline bg-panel-2 px-[9px] py-1.5 text-left text-[11px] text-fg-default transition-colors hover:bg-panel-3"
+            className="flex items-center gap-2 rounded-sm bg-panel-2 px-[9px] py-1.5 text-left text-[11px] text-fg-default transition-colors hover:bg-panel-3"
           >
             <Icon className="size-[11px] text-accent" />
             {prompt}
@@ -66,7 +66,7 @@ export function EmptyChat({ onPick, assetLabel, assetDurationLabel }: EmptyChatP
         ))}
       </div>
 
-      <div className="mt-1.5 flex items-start gap-2 border border-hairline bg-panel-2 p-2 text-[10px] text-fg-muted">
+      <div className="mt-1.5 flex items-start gap-2 rounded-sm bg-panel-2 p-2 text-[10px] text-fg-muted">
         <Pin className="mt-0.5 size-3 text-accent" />
         <span>
           <span className="font-medium text-fg-default">Pin a clip</span> from the

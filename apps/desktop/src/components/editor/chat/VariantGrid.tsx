@@ -24,7 +24,7 @@ export function VariantGrid({ variants, onPick }: VariantGridProps) {
             key={variant.id}
             type="button"
             onClick={() => onPick?.(variant.id)}
-            className="cursor-pointer border border-hairline bg-panel-2 p-[3px] text-left transition-colors hover:border-accent"
+            className="cursor-pointer rounded-sm bg-panel-2 p-[3px] text-left transition-colors hover:bg-panel-3"
           >
             <ClipThumb
               palette={variant.palette}

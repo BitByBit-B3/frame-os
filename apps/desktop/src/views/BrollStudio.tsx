@@ -254,7 +254,7 @@ export function BrollStudio() {
                     key={p}
                     type="button"
                     onClick={() => setPrompt(p)}
-                    className="rounded-sm border border-hairline bg-panel-2 px-2 py-1.5 text-left font-mono text-[10.5px] text-fg-default hover:bg-panel-3"
+                    className="rounded-sm bg-panel-2 px-2 py-1.5 text-left font-mono text-[10.5px] text-fg-default hover:bg-panel-3"
                   >
                     {p}
                   </button>
@@ -295,7 +295,7 @@ export function BrollStudio() {
               type="button"
               onClick={placeAll}
               disabled={generatedCount === 0}
-              className="inline-flex h-6 items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-2 text-[11px] hover:bg-panel-3 disabled:opacity-50"
+              className="inline-flex h-6 items-center gap-1 rounded-sm bg-panel-2 px-2 text-[11px] hover:bg-panel-3 disabled:opacity-50"
             >
               Place all
             </button>
@@ -439,7 +439,7 @@ function BrollVariant({
                 e.stopPropagation();
                 onPlace();
               }}
-              className="inline-flex h-[18px] items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-1.5 text-[10px] hover:bg-panel-3"
+              className="inline-flex h-[18px] items-center gap-1 rounded-sm bg-panel-2 px-1.5 text-[10px] hover:bg-panel-3"
             >
               <Plus className="size-2.5" />
               Place

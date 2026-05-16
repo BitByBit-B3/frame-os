@@ -1,8 +1,11 @@
-import { Sparkles } from "lucide-react";
+import { useState } from "react";
+import { Sparkles, Loader2 } from "lucide-react";
+import { apiClient } from "@/lib/api";
 import { useEditorStore } from "@/stores/editor-store";
 import { Switch } from "@/components/atoms/Switch";
 import { Section } from "./Section";
 import { fmtTime } from "@/lib/time";
+import type { Timeline } from "@/types/timeline";
 
 interface StatProps {
   label: string;
@@ -11,7 +14,7 @@ interface StatProps {
 
 function Stat({ label, value }: StatProps) {
   return (
-    <div className="border border-hairline bg-panel-2 px-2 py-1.5">
+    <div className="rounded-sm bg-panel-2 px-2 py-1.5">
       <div className="text-[9px] font-semibold uppercase tracking-[0.06em] text-fg-subtle">
         {label}
       </div>
@@ -47,6 +50,30 @@ export function NoSelectionInspector() {
   const project = useEditorStore((s) => s.project);
   const assets = useEditorStore((s) => s.assets);
   const timeline = useEditorStore((s) => s.timeline);
+  const activeAssetId = useEditorStore((s) => s.activeAssetId);
+  const setTimeline = useEditorStore((s) => s.setTimeline);
+  const isAutoEditing = useEditorStore((s) => s.isAutoEditing);
+  const setAutoEditing = useEditorStore((s) => s.setAutoEditing);
+  const [autoEditError, setAutoEditError] = useState<string | null>(null);
+
+  async function runAutoEdit() {
+    if (!activeAssetId || isAutoEditing) return;
+    setAutoEditError(null);
+    setAutoEditing(true);
+    try {
+      const aspect = project?.targetAspect ?? "16:9";
+      const goal =
+        aspect === "9:16"
+          ? "make a punchy 60s vertical short with captions"
+          : "make a punchy short with captions";
+      const response = await apiClient.autoEdit(activeAssetId, goal);
+      setTimeline(response.timeline as unknown as Timeline);
+    } catch (err) {
+      setAutoEditError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setAutoEditing(false);
+    }
+  }
 
   const clipCount =
     timeline?.tracks.reduce((acc, t) => acc + (t.clips?.length ?? 0), 0) ?? 0;
@@ -80,11 +107,22 @@ export function NoSelectionInspector() {
 
       <button
         type="button"
-        className="flex h-5 w-full items-center justify-center gap-1 rounded-sm border border-accent bg-accent px-1.5 text-[10.5px] font-medium text-white hover:bg-accent-hover hover:border-accent-hover"
+        onClick={() => void runAutoEdit()}
+        disabled={!activeAssetId || isAutoEditing}
+        className="flex h-5 w-full items-center justify-center gap-1 rounded-sm bg-accent px-1.5 text-[10.5px] font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
       >
-        <Sparkles className="size-2.5" />
-        Auto-edit
+        {isAutoEditing ? (
+          <Loader2 className="size-2.5 animate-spin" />
+        ) : (
+          <Sparkles className="size-2.5" />
+        )}
+        {isAutoEditing ? "Working..." : "Auto-edit"}
       </button>
+      {autoEditError && (
+        <div className="-mt-1.5 rounded-sm border border-danger/40 bg-[rgba(225,96,96,0.10)] px-1.5 py-1 text-[10px] text-danger">
+          {autoEditError}
+        </div>
+      )}
 
       <Section title="Composition">
         <Row label="Resolution">

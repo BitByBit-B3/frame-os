@@ -1,5 +1,5 @@
-import { useCallback, useEffect } from "react";
-import { useDropzone } from "react-dropzone";
+import { useCallback, useEffect, useState } from "react";
+import { useDropzone, type FileRejection } from "react-dropzone";
 import {
   Upload,
   Video,
@@ -24,17 +24,30 @@ import {
 import { SearchPanel } from "./SearchPanel";
 import type { Timeline } from "@/types/timeline";
 
-export function AssetsPanel() {
+interface AssetsPanelProps {
+  search?: string;
+}
+
+export function AssetsPanel({ search = "" }: AssetsPanelProps = {}) {
   const assets = useEditorStore((s) => s.assets);
   const activeAssetId = useEditorStore((s) => s.activeAssetId);
+  const activeProjectId = useEditorStore((s) => s.activeProjectId);
   const addAsset = useEditorStore((s) => s.addAsset);
   const updateAsset = useEditorStore((s) => s.updateAsset);
   const setActiveAsset = useEditorStore((s) => s.setActiveAsset);
   const setTimeline = useEditorStore((s) => s.setTimeline);
 
+  const visibleAssets = (() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return assets;
+    return assets.filter((a) => a.filename.toLowerCase().includes(q));
+  })();
+
   const refreshAssets = useCallback(async () => {
     try {
-      const existing = await apiClient.listAssets();
+      const existing = activeProjectId
+        ? await apiClient.listProjectAssets(activeProjectId)
+        : await apiClient.listAssets();
       const localById = new Map(
         useEditorStore.getState().assets.map((a) => [a.id, a]),
       );
@@ -56,7 +69,7 @@ export function AssetsPanel() {
     } catch {
       return;
     }
-  }, [addAsset, updateAsset]);
+  }, [addAsset, updateAsset, activeProjectId]);
 
   useEffect(() => {
     void refreshAssets();
@@ -164,6 +177,7 @@ export function AssetsPanel() {
 
   const onDrop = useCallback(
     async (files: File[]) => {
+      const projectId = useEditorStore.getState().activeProjectId;
       for (const file of files) {
         const tempId = crypto.randomUUID();
         const guessedKind = guessKindFromFile(file);
@@ -174,7 +188,7 @@ export function AssetsPanel() {
           signedUrl: "",
           geminiFileName: null,
           durationSeconds: null,
-          contentType: file.type || "video/mp4",
+          contentType: file.type || fallbackContentType(file.name),
           kind: guessedKind,
           status: "uploading",
           pipeline: {
@@ -186,7 +200,7 @@ export function AssetsPanel() {
         };
         addAsset(placeholder);
         try {
-          const result = await apiClient.uploadAsset(file);
+          const result = await apiClient.uploadAsset(file, { projectId });
           updateAsset(tempId, {
             id: result.asset_id,
             filename: result.filename,
@@ -222,8 +236,25 @@ export function AssetsPanel() {
     [addAsset, updateAsset, preprocessAsset],
   );
 
+  const [dropError, setDropError] = useState<string | null>(null);
+
+  const onDropRejected = useCallback((rejections: FileRejection[]) => {
+    const first = rejections[0];
+    const reason = first?.errors[0]?.message ?? "file rejected";
+    setDropError(`${first?.file.name ?? "file"}: ${reason}`);
+  }, []);
+
+  const onDropWithReset = useCallback(
+    (files: File[]) => {
+      setDropError(null);
+      void onDrop(files);
+    },
+    [onDrop],
+  );
+
   const { getRootProps, getInputProps, isDragActive } = useDropzone({
-    onDrop,
+    onDrop: onDropWithReset,
+    onDropRejected,
     accept: {
       "video/*": [],
       "image/*": [".heic", ".heif", ".HEIC", ".HEIF"],
@@ -271,21 +302,27 @@ export function AssetsPanel() {
           <input {...getInputProps()} />
           <Upload className="size-4" />
           <span className="text-[10.5px]">
-            {isDragActive ? "Drop to add" : "Drop a clip"}
+            {isDragActive ? "Drop to add" : "Drop video, image, or audio"}
           </span>
           <span className="font-mono text-[9.5px] text-fg-subtle">
-            MP4 · MOV · MKV · WebM
+            MP4 · MOV · HEIC · JPG · MP3 · WAV
           </span>
         </div>
+        {dropError && (
+          <div className="mt-1.5 flex items-center gap-1.5 rounded-sm border border-danger/40 bg-[rgba(225,96,96,0.12)] px-2 py-1 text-[10.5px] text-danger">
+            <CircleAlert className="size-2.5 shrink-0" />
+            <span className="truncate">{dropError}</span>
+          </div>
+        )}
       </div>
 
       <div className="nle-scroll min-h-0 flex-1 space-y-1 px-2 pt-2">
-        {assets.length === 0 ? (
+        {visibleAssets.length === 0 ? (
           <p className="px-1.5 py-2 text-[10.5px] text-fg-subtle">
-            No assets yet.
+            {assets.length === 0 ? "No assets yet." : "No matches."}
           </p>
         ) : (
-          assets.map((asset) => {
+          visibleAssets.map((asset) => {
             const isActive = asset.id === activeAssetId;
             const ready = asset.status === "ready";
             const processing = asset.status === "processing";
@@ -420,12 +457,20 @@ function toAsset(raw: {
 }
 
 const IMAGE_EXT_RE = /\.(heic|heif|jpe?g|png|webp|gif|bmp|tiff?|avif)$/i;
-const AUDIO_EXT_RE = /\.(mp3|wav|m4a|aac|flac|ogg|opus)$/i;
+const AUDIO_EXT_RE = /\.(mp3|wav|m4a|aac|flac|ogg|opus|wma)$/i;
+const VIDEO_EXT_RE = /\.(mp4|mov|m4v|webm|mkv|avi|flv|wmv|mpeg|mpg|3gp)$/i;
 
 function guessKindFromFile(file: File): AssetKind {
   if (file.type.startsWith("image/") || IMAGE_EXT_RE.test(file.name)) return "image";
   if (file.type.startsWith("audio/") || AUDIO_EXT_RE.test(file.name)) return "audio";
   return "video";
+}
+
+function fallbackContentType(name: string): string {
+  if (IMAGE_EXT_RE.test(name)) return "image/jpeg";
+  if (AUDIO_EXT_RE.test(name)) return "audio/mpeg";
+  if (VIDEO_EXT_RE.test(name)) return "video/mp4";
+  return "application/octet-stream";
 }
 
 function KindIcon({ kind }: { kind: AssetKind }) {
