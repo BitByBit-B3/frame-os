@@ -8,7 +8,9 @@
 
 **FrameOS** — a desktop-native, chat-first AI video editor. tauri 2 rust desktop talking to a python fastapi backend that runs in k8s (kind locally). all AI is gemini's media stack: gemini 2.5/3.x + veo 3.1 + imagen 4 + nano banana + lyria 3.
 
-killer feature: **auto-edit on upload** — drop raw footage, the backend automatically fires three jobs in parallel (groq whisper transcript, ffmpeg + gemma 3 frame captions into qdrant, gemini 2.5 pro multimodal timeline build). asset is gated until the timeline is ready; one click and the editable JSON timeline materializes in ~45-60 seconds. refine with chat tool calls or mouse, export MP4. the legacy "Auto-Edit" button in the chat panel still works but is redundant with the upload-time pipeline — do not re-trigger it on a freshly uploaded asset.
+killer feature: **auto-edit on upload** — drop raw footage, the backend automatically fires three jobs in parallel (groq whisper transcript, ffmpeg + gemma 3 frame captions into qdrant, gemini 2.5 pro multimodal timeline build). asset is gated until the timeline is ready; one click and the editable JSON timeline materializes in ~45-60 seconds. refine with chat tool calls or mouse, export MP4.
+
+bonus reveal: **crew mode** — toggle the Crew button in the chat header to flip from single-agent chat to a multi-agent pipeline. a planner agent decomposes the user goal, then dispatches to specialists (editor for timeline mutations, captioner for copy). each agent streams its own thinking deltas live as a separate card. backed by `/crew` SSE endpoint + `apps/backend/app/core/crew.py`. crewai-style orchestration without pulling the heavy pypi lib (would violate the gemini-only model-calls rule).
 
 ---
 
@@ -17,10 +19,11 @@ killer feature: **auto-edit on upload** — drop raw footage, the backend automa
 read in this order. they're load-bearing.
 
 1. **`README.md`** — the user's vision in their own voice. constantly evolving. **re-read every time you start a task.**
-2. **`docs/DESIGN.md`** — the spec. architecture, feature tiers, auto-edit pipeline, demo script, 20-hr timebox. canonical source for "what we're building".
-3. **`docs/NOT-DOING.md`** — explicit cuts. if you're tempted to add something, check here first. if your idea is in this file, don't build it without asking the human.
-4. **`docs/PLAN.md`** — hour-by-hour implementation tasks (generated after design sign-off). this is the to-do list.
-5. **`docs/PRODUCT-DESIGN.md`** — UI / UX brief. design language, visual identity, component inventory, interaction patterns. read this if you're touching the frontend or generating mockups. structured so it can be pasted into claude.ai/design / v0 / figma make / lovable directly.
+2. **`docs/PLAN.md`** — shipped-state snapshot + what's left. start here on a fresh checkout.
+3. **`docs/DEMO.md`** — recorded-walkthrough script + judging hooks + crew mode reveal in step 5.5 + "do not click X" list.
+4. **`docs/DESIGN.md`** — the spec. architecture, feature tiers, auto-edit pipeline, demo script, 20-hr timebox. canonical source for "what we're building" — note: the original spec has an Auto-Edit button but that's been killed; pipeline auto-fires on upload now.
+5. **`docs/NOT-DOING.md`** — explicit cuts. if you're tempted to add something, check here first. if your idea is in this file, don't build it without asking the human.
+6. **`docs/PRODUCT-DESIGN.md`** — UI / UX brief. design language, visual identity, component inventory, interaction patterns. read this if you're touching the frontend or generating mockups. structured so it can be pasted into claude.ai/design / v0 / figma make / lovable directly.
 
 ---
 
@@ -68,8 +71,8 @@ kubectl -n frameos create secret generic api-keys \
 kubectl apply -f infra/k8s/
 
 # install backend + desktop deps
-cd backend && uv sync && cd ..
-cd desktop && pnpm install && cd ..
+cd apps/backend && uv sync && cd ../..
+cd apps/desktop && pnpm install && cd ../..
 ```
 
 ---
@@ -81,24 +84,22 @@ cd desktop && pnpm install && cd ..
 cd infra && skaffold dev
 
 # terminal 2 — desktop app
-cd desktop && pnpm tauri dev
+cd apps/desktop && pnpm tauri dev
 
 # terminal 3 — tail backend logs
 kubectl -n frameos logs -f deploy/backend
 
 # run tests
-cd backend && uv run pytest -x                     # python
-cd desktop && pnpm test                            # frontend (vitest)
-cd desktop/src-tauri && cargo test                 # rust
+cd apps/backend && uv run pytest -x                     # python
+cd apps/desktop && pnpm exec playwright test            # e2e (chromium against vite)
+cd apps/desktop/src-tauri && cargo test                 # rust
 
 # lint + format
-cd backend && uv run ruff check . && uv run ruff format .
-cd desktop && pnpm biome check --write .
-cd desktop/src-tauri && cargo fmt && cargo clippy -- -D warnings
+cd apps/backend && uv run ruff check . && uv run ruff format .
+cd apps/desktop/src-tauri && cargo fmt && cargo clippy -- -D warnings
 
 # typecheck
-cd backend && uv run pyright
-cd desktop && pnpm tsc --noEmit
+cd apps/desktop && pnpm exec tsc --noEmit
 ```
 
 ---
@@ -201,7 +202,7 @@ export function TimelineClip({ clipId }: { clipId: string }) {
 
 minimum bar for the hackathon (lower than our long-term 80% target — this is realistic):
 
-- **unit tests** for every public function in `backend/app/core/*`
+- **unit tests** for every public function in `apps/backend/app/core/*`
 - **integration tests** for every backend endpoint (fastapi TestClient + a real local seaweedfs container)
 - **one e2e smoke test** for the auto-edit flow against a tiny pre-bundled sample video
 - coverage target: **70% backend, 50% frontend**
@@ -243,7 +244,7 @@ in as they finish.
 - **adding features not in docs/DESIGN.md tier 1/2/3** — check `docs/NOT-DOING.md` first
 - **adding new dependencies without justification** — every npm/pypi/crate add is a build-time cost. justify in the PR
 - **writing helm charts** — plain k8s yaml is locked. no helm
-- **using openai / claude / mistral APIs for model calls** — gemini is the sponsor. all model calls route through `backend/app/core/gemini.py`
+- **using openai / claude / mistral APIs for model calls** — gemini is the sponsor. all model calls route through `apps/backend/app/core/llm/providers.py` (gemini cloud + local ollama both supported via `X-LLM-Provider` request header)
 - **bypassing the backend for gemini calls** — desktop never sees the API key
 - **adding auth** — single-user local mode this hackathon. see docs/NOT-DOING.md
 - **migrating to a database** — zustand on the client, in-process dict on the server. db is post-hackathon
