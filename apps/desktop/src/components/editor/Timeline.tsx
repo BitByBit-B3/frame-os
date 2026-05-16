@@ -162,7 +162,15 @@ export function Timeline() {
     const result: RowSpec[] = [];
 
     let videoIdx = 0;
-    for (const t of tracks) {
+    let brollIdx = 0;
+    let imageIdx = 0;
+    let captionIdx = 0;
+    let audioIdx = 0;
+    let musicIdx = 0;
+
+    for (let trackPos = 0; trackPos < tracks.length; trackPos += 1) {
+      const t = tracks[trackPos];
+      if (!t) continue;
       const kind = t.kind;
       const isVideo = kind === "video" || kind === "broll" || kind === "image";
       const isAudio = kind === "audio" || kind === "music";
@@ -187,27 +195,32 @@ export function Timeline() {
 
       if (kind === "video") {
         items = buildClipItems(t.clips);
-        trackId = isPrimary ? "V1" : `V${videoIdx + 1}`;
-        videoIdx++;
+        videoIdx += 1;
+        trackId = `V${videoIdx}`;
       } else if (kind === "broll") {
         items = buildBrollItems(t.broll);
-        trackId = "V2";
+        brollIdx += 1;
+        trackId = `BR${brollIdx}`;
         sub = "b-roll";
       } else if (kind === "image") {
         items = buildImageItems(t.image_stills);
-        trackId = "V3";
+        imageIdx += 1;
+        trackId = `IMG${imageIdx}`;
         sub = "images";
       } else if (kind === "captions") {
         items = buildCaptionItems(t.captions);
-        trackId = "C1";
+        captionIdx += 1;
+        trackId = `C${captionIdx}`;
         sub = "captions";
       } else if (kind === "audio") {
         items = buildClipItems(t.clips);
-        trackId = "A1";
-        sub = "dialogue";
+        audioIdx += 1;
+        trackId = `A${audioIdx}`;
+        sub = audioIdx === 1 ? "dialogue" : `audio ${audioIdx}`;
       } else {
         items = buildMusicItems(t.music);
-        trackId = "A2";
+        musicIdx += 1;
+        trackId = `M${musicIdx}`;
         sub = "music";
       }
 

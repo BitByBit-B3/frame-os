@@ -71,6 +71,7 @@ export function CaptionsMode() {
   const isPlaying = useEditorStore((s) => s.isPlaying);
   const timeline = useEditorStore((s) => s.timeline);
   const setCaptionStyle = useEditorStore((s) => s.setCaptionStyle);
+  const updateCaptionText = useEditorStore((s) => s.updateCaptionText);
   const applyStyleToAll = useEditorStore((s) => s.applyStyleToAll);
   const assets = useEditorStore((s) => s.assets);
   const paletteSlot = clipPaletteAt(7);
@@ -93,6 +94,13 @@ export function CaptionsMode() {
   const activeCaption = useMemo(() => {
     return allCaptions.find((c) => playhead >= c.start && playhead < c.end) ?? null;
   }, [allCaptions, playhead]);
+
+  const activeCaptionIndex = useMemo(() => {
+    if (!activeCaption) return -1;
+    return allCaptions.findIndex(
+      (c) => c.start === activeCaption.start && c.end === activeCaption.end,
+    );
+  }, [allCaptions, activeCaption]);
 
   const previewCaption = activeCaption ?? firstCaption;
   const captionText = previewCaption?.text ?? "";
@@ -405,7 +413,24 @@ export function CaptionsMode() {
       </div>
 
       <div className="nle-scroll flex min-h-0 flex-col gap-2 bg-panel p-3">
-        <SectionHead>Style - {STYLES.find((s) => s.id === active)?.name ?? ""}</SectionHead>
+        <SectionHead>Text</SectionHead>
+        <textarea
+          value={activeCaption?.text ?? ""}
+          onChange={(e) => {
+            if (activeCaptionIndex < 0) return;
+            updateCaptionText(activeCaptionIndex, e.target.value);
+          }}
+          disabled={activeCaptionIndex < 0}
+          placeholder={
+            activeCaptionIndex < 0
+              ? "scrub to a caption to edit"
+              : "edit caption text"
+          }
+          rows={3}
+          className="resize-none rounded-sm border border-hairline bg-input p-1.5 text-[11px] text-fg-default outline-none placeholder:text-fg-faint focus:border-accent disabled:cursor-not-allowed disabled:opacity-60"
+        />
+
+        <SectionHead className="pt-1.5">Style - {STYLES.find((s) => s.id === active)?.name ?? ""}</SectionHead>
         <Row label="Font"><span className="text-[11px]">Inter Black</span></Row>
         <Row label="Size"><span className="font-mono text-[11px]">72 pt</span></Row>
         <Row label="Case"><span className="text-[11px]">ALL CAPS</span></Row>

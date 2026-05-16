@@ -197,6 +197,7 @@ interface EditorStore {
   rippleDeleteClip: (clipId: string) => void;
   addCaption: (caption: Caption) => void;
   moveCaption: (captionIndex: number, newStart: number, newEnd: number) => void;
+  updateCaptionText: (captionIndex: number, text: string) => void;
   setCaptionStyle: (captionIndex: number, style: Caption["style"]) => void;
   applyStyleToAll: (style: Caption["style"]) => void;
   addImageStill: (still: ImageStill) => void;
@@ -674,6 +675,27 @@ export const useEditorStore = create<EditorStore>()(
           if (!hasCaptionsTrack) {
             tracks.push({ kind: "captions", captions: [caption] });
           }
+          return {
+            timeline: { ...s.timeline, tracks },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
+      updateCaptionText: (captionIndex, text) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          let changed = false;
+          const tracks = s.timeline.tracks.map((t) => {
+            if (t.kind !== "captions" || !t.captions) return t;
+            if (captionIndex < 0 || captionIndex >= t.captions.length) return t;
+            const target = t.captions[captionIndex];
+            if (!target) return t;
+            if (target.text === text) return t;
+            changed = true;
+            const next = t.captions.slice();
+            next[captionIndex] = { ...target, text };
+            return { ...t, captions: next };
+          });
+          if (!changed) return s;
           return {
             timeline: { ...s.timeline, tracks },
             history: { past: pushPast(s.history.past, s.timeline), future: [] },
