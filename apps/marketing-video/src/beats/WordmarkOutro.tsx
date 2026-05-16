@@ -1,7 +1,14 @@
 import React from "react";
 import { AbsoluteFill, spring, useCurrentFrame, useVideoConfig } from "remotion";
 import { COLORS, TYPE } from "@frameos/brand";
-import { GrainNoise, IntelligenceBackdrop, WordByWord } from "../primitives";
+import {
+  GrainNoise,
+  IntelligenceBackdrop,
+  LensFlare,
+  LightLeak,
+  LightOrbs,
+  WordByWord,
+} from "../primitives";
 
 interface WordmarkOutroProps {
   wordmark: string;
@@ -33,7 +40,18 @@ export const WordmarkOutro: React.FC<WordmarkOutroProps> = ({
 
   return (
     <AbsoluteFill style={{ background: "#06070b" }}>
-      <IntelligenceBackdrop intensity={0.6} />
+      <IntelligenceBackdrop intensity={0.55} />
+      <LightLeak intensity={0.55} speed={0.4} />
+      <LightOrbs count={20} seed="outro" hue="rgba(196,132,252" maxRadius={11} />
+      <LensFlare
+        x={0.5}
+        y={0.42}
+        startFrame={6}
+        durationFrames={140}
+        intensity={0.55}
+        hue1="rgba(196,132,252"
+        hue2="rgba(244,114,182"
+      />
       <AbsoluteFill
         style={{
           alignItems: "center",

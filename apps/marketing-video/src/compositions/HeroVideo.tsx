@@ -14,22 +14,22 @@ import type { HeroVideoProps } from "../schema";
 export const HeroVideo: React.FC<HeroVideoProps> = ({ tagline, wordmark }) => {
   return (
     <AbsoluteFill style={{ background: "#06070b" }}>
-      <Sequence from={0} durationInFrames={75} layout="none">
+      <Sequence from={0} durationInFrames={130} layout="none">
         <ColdOpen />
       </Sequence>
-      <Sequence from={75} durationInFrames={150} layout="none">
+      <Sequence from={130} durationInFrames={130} layout="none">
         <HomeScreen />
       </Sequence>
-      <Sequence from={225} durationInFrames={300} layout="none">
+      <Sequence from={260} durationInFrames={270} layout="none">
         <DemoMontage />
       </Sequence>
-      <Sequence from={525} durationInFrames={120} layout="none">
+      <Sequence from={530} durationInFrames={110} layout="none">
         <Capabilities />
       </Sequence>
-      <Sequence from={645} durationInFrames={105} layout="none">
+      <Sequence from={640} durationInFrames={100} layout="none">
         <PoweredBy />
       </Sequence>
-      <Sequence from={750} durationInFrames={150} layout="none">
+      <Sequence from={740} durationInFrames={160} layout="none">
         <WordmarkOutro wordmark={wordmark} tagline={tagline} />
       </Sequence>
       <AudioTrack />

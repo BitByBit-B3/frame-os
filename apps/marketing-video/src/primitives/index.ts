@@ -31,3 +31,7 @@ export { StaggerFade } from "./StaggerFade";
 export { WordByWord } from "./WordByWord";
 export { CharByChar } from "./CharByChar";
 export { PerspectiveCard } from "./PerspectiveCard";
+export { LightBeam } from "./LightBeam";
+export { LensFlare } from "./LensFlare";
+export { LightOrbs } from "./LightOrbs";
+export { LightLeak } from "./LightLeak";
