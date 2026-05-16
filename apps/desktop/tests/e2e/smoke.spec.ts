@@ -33,14 +33,17 @@ test.describe("UI smoke", () => {
     await expect(page.locator('input[placeholder*="search frames"]')).toBeVisible();
   });
 
-  test("auto-edit modal opens with presets", async ({ page }) => {
+  test("crew toggle present in chat header", async ({ page }) => {
     await page.goto("/");
-    await page.waitForTimeout(1500);
-    await page.getByRole("button", { name: /Auto-Edit/ }).click();
-    await expect(page.locator('textarea[placeholder*="viral hook"]')).toBeVisible();
-    await expect(
-      page.getByText("podcast to 3 vertical shorts under 60s each"),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: /Crew/ })).toBeVisible();
+  });
+
+  test("crew toggle flips aria-pressed when clicked", async ({ page }) => {
+    await page.goto("/");
+    const toggle = page.getByRole("button", { name: /Crew/ });
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
   });
 });
 
@@ -141,6 +144,30 @@ test.describe("backend endpoints", () => {
     expect(text).toMatch(/data: \{.*"type".*\}/);
   }, 60_000);
 
+  test("/crew SSE streams planner + specialist agent events", async ({ request }) => {
+    const list = await (await request.get(`${BACKEND}/assets`)).json();
+    test.skip(list.length === 0, "no assets uploaded yet");
+    const small = list.reduce(
+      (a: { size_bytes: number }, b: { size_bytes: number }) =>
+        a.size_bytes < b.size_bytes ? a : b,
+    );
+    const r = await request.post(`${BACKEND}/crew`, {
+      data: {
+        messages: [{ role: "user", content: "add a caption at 1s saying test" }],
+        timeline: null,
+        asset_id: small.asset_id,
+      },
+      headers: { "X-LLM-Provider": "local", Accept: "text/event-stream" },
+      timeout: 180_000,
+    });
+    expect(r.status()).toBe(200);
+    const text = await r.text();
+    expect(text).toContain("event: provider");
+    expect(text).toContain("event: agent-start");
+    expect(text).toContain("event: agent-done");
+    expect(text).toContain("event: crew-done");
+  }, 200_000);
+
   test("/search returns 200 (empty or hits) without 500", async ({ request }) => {
     const r = await request.post(`${BACKEND}/search`, {
       data: { query: "test", limit: 3 },
@@ -153,28 +180,26 @@ test.describe("backend endpoints", () => {
 });
 
 test.describe("end-to-end UI flow", () => {
-  test("auto-edit from active asset populates timeline tracks", async ({
+  test("clicking a ready asset surfaces a timeline (no auto-edit button needed)", async ({
     page,
   }) => {
     await page.goto("/");
     await page.waitForTimeout(2000);
-    const firstAsset = page
-      .locator("[class*='font-mono']")
+
+    const readyAsset = page
+      .locator("button")
       .filter({ hasText: /\.mp4/ })
+      .filter({ has: page.locator("svg.lucide-circle-check") })
       .first();
-    await firstAsset.click({ timeout: 5000 });
 
-    await page.getByRole("button", { name: /Auto-Edit/ }).click();
-    await page.locator('textarea[placeholder*="viral hook"]').fill("make a 10s short");
-    await page.getByRole("button", { name: /Run Auto-Edit/ }).click();
+    const count = await readyAsset.count();
+    test.skip(count === 0, "no ready asset in registry — upload one first");
 
-    await expect(page.getByText(/timeline ready/)).toBeVisible({
-      timeout: 60_000,
-    });
-
+    await readyAsset.click({ timeout: 5000 });
     await page.waitForTimeout(2000);
+
     const playhead = page.locator("text=/^\\d{2}:\\d{2}:\\d{2}/").first();
-    await expect(playhead).toBeVisible();
+    await expect(playhead).toBeVisible({ timeout: 30_000 });
     await expect(page.locator("text=no timeline")).toBeHidden();
   });
 });
