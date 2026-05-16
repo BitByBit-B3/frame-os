@@ -51,6 +51,7 @@ export function CommandPalette() {
   const deleteClip = useEditorStore((s) => s.deleteClip);
   const recentActions = useEditorStore((s) => s.recentActions);
   const pushRecentAction = useEditorStore((s) => s.pushRecentAction);
+  const provider = useEditorStore((s) => s.provider);
   const [query, setQuery] = useState("");
   const [activeIdx, setActiveIdx] = useState(0);
 
@@ -409,7 +410,7 @@ export function CommandPalette() {
             close
           </span>
           <div className="flex-1" />
-          <span>Powered by Gemini</span>
+          <span>{provider === "gemini" ? "Powered by Gemini" : "Powered by local Ollama"}</span>
         </div>
       </div>
     </div>

@@ -1,0 +1,70 @@
+- generic [ref=e3]:
+  - banner [ref=e4]:
+    - generic [ref=e5]:
+      - generic [ref=e6]: F
+      - generic [ref=e7]: FrameOS
+      - generic [ref=e8]: ·
+      - generic [ref=e9]: v0.1.0
+    - button "Settings" [ref=e10] [cursor=pointer]:
+      - img [ref=e11]
+  - main [ref=e14]:
+    - generic [ref=e15]:
+      - generic [ref=e16]:
+        - heading "Open a project" [level=1] [ref=e17]
+        - paragraph [ref=e18]: Chat-first AI video editor. Drop in raw footage, tell it what you want, get an editable timeline.
+      - generic [ref=e19]:
+        - button "New project Drop video · pick goal · auto-edit ⌘N" [ref=e20] [cursor=pointer]:
+          - img [ref=e22]
+          - generic [ref=e23]:
+            - generic [ref=e24]: New project
+            - generic [ref=e25]: Drop video · pick goal · auto-edit
+          - generic [ref=e26]: ⌘N
+        - button "Open existing .frameos / .fcpxml / .xml ⌘O" [ref=e27] [cursor=pointer]:
+          - img [ref=e29]
+          - generic [ref=e31]:
+            - generic [ref=e32]: Open existing
+            - generic [ref=e33]: .frameos / .fcpxml / .xml
+          - generic [ref=e34]: ⌘O
+        - button "Try the sample 45-min podcast · pre-analyzed" [ref=e35] [cursor=pointer]:
+          - img [ref=e37]
+          - generic [ref=e39]:
+            - generic [ref=e40]: Try the sample
+            - generic [ref=e41]: 45-min podcast · pre-analyzed
+      - generic [ref=e42]:
+        - img [ref=e43]
+        - generic [ref=e46]: Drop video here
+        - generic [ref=e47]: MP4 · MOV · MKV · WebM · ProRes
+      - generic [ref=e48]:
+        - button "Settings" [ref=e49] [cursor=pointer]
+        - generic [ref=e50]: ·
+        - button "Docs" [ref=e51] [cursor=pointer]
+        - generic [ref=e52]: ·
+        - button "About" [ref=e53] [cursor=pointer]
+        - generic [ref=e54]: ·
+        - button "Quit" [ref=e55] [cursor=pointer]
+    - generic [ref=e56]:
+      - generic [ref=e57]:
+        - img [ref=e58]
+        - generic [ref=e62]: Recent
+        - generic [ref=e63]:
+          - img
+          - textbox "Filter" [ref=e66]
+      - generic [ref=e67]:
+        - generic [ref=e69]: Name
+        - generic [ref=e70]: Duration
+        - generic [ref=e71]: Modified
+      - button "smoke-test — 18m ago" [ref=e74] [cursor=pointer]:
+        - generic [ref=e76]: smoke-test
+        - generic [ref=e77]: —
+        - generic [ref=e78]: 18m ago
+        - img [ref=e79]
+  - contentinfo [ref=e83]:
+    - generic [ref=e84]: FrameOS v0.1.0
+    - generic [ref=e86]: 1 recent
+    - generic [ref=e87]:
+      - generic [ref=e88]:
+        - img [ref=e89]
+        - generic [ref=e91]: Backend checking
+      - generic [ref=e93]:
+        - img [ref=e94]
+        - generic [ref=e97]: Gemini connected

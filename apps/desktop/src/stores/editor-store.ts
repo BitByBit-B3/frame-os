@@ -450,19 +450,11 @@ export const useEditorStore = create<EditorStore>()(
     }),
     {
       name: "frameos-editor",
-      version: 1,
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
-        provider: state.provider,
         projects: state.projects,
         activeProjectId: state.activeProjectId,
       }),
-      migrate: (persisted, version) => {
-        if (version < 1 && persisted && typeof persisted === "object") {
-          return { ...persisted, provider: "local" };
-        }
-        return persisted;
-      },
     },
   ),
 );

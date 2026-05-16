@@ -180,7 +180,7 @@ export function Editor() {
 
       <StatusBar
         pinnedCount={pinnedRefs.length}
-        geminiLatencyMs={null}
+        providerLatencyMs={null}
         savedLabel={health ? `${health.env} ${health.version}` : "saving"}
       />
     </div>

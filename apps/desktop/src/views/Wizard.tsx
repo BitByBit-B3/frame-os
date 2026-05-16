@@ -409,6 +409,7 @@ function WizardAnalyze({ onComplete }: WizardAnalyzeProps) {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const completedRef = useRef(false);
+  const provider = useEditorStore((s) => s.provider);
 
   useEffect(() => {
     const interval = window.setInterval(() => {
@@ -435,7 +436,7 @@ function WizardAnalyze({ onComplete }: WizardAnalyzeProps) {
   return (
     <div className="flex w-[500px] flex-col gap-4 text-center">
       <h1 className="text-[20px] font-bold tracking-tight text-fg-strong">
-        Gemini is watching your footage
+        {provider === "gemini" ? "Gemini is watching your footage" : "Local model is watching your footage"}
       </h1>
       <div className="h-1 overflow-hidden rounded-full bg-panel-2">
         <div

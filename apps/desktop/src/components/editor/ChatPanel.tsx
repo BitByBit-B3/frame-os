@@ -78,6 +78,7 @@ export function ChatPanel() {
   const unpinRef = useEditorStore((s) => s.unpinRef);
   const clearPinned = useEditorStore((s) => s.clearPinned);
   const playhead = useEditorStore((s) => s.playhead);
+  const provider = useEditorStore((s) => s.provider);
 
   function pinPlayhead() {
     pinRef({
@@ -126,7 +127,7 @@ export function ChatPanel() {
         {
           id: crypto.randomUUID(),
           role: "assistant",
-          text: `timeline built: ${t.duration.toFixed(1)}s, ${tracks} tracks, ${clips} clips${response.stubbed ? " (stub mode, no Gemini key)" : ""}. ask me to refine.`,
+          text: `timeline built: ${t.duration.toFixed(1)}s, ${tracks} tracks, ${clips} clips${response.stubbed ? " (stub mode)" : ""}. ask me to refine.`,
         },
       ]);
       return true;
@@ -622,7 +623,7 @@ export function ChatPanel() {
           </div>
         </div>
         <div className="mt-1 flex justify-between font-mono text-[9.5px] text-fg-subtle">
-          <span>Gemini 3 Pro</span>
+          <span>{provider === "gemini" ? "Gemini 2.5 Pro" : "Local · qwen2.5:7b"}</span>
           <span>{"⌘/ focus · ⌘⇧A tools"}</span>
         </div>
       </div>

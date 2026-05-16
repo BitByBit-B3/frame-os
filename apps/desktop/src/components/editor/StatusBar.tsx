@@ -4,7 +4,7 @@ import { fmtTC } from "@/lib/time";
 
 interface StatusBarProps {
   pinnedCount?: number;
-  geminiLatencyMs?: number | null;
+  providerLatencyMs?: number | null;
   generatingCount?: number;
   notificationCount?: number;
   savedLabel?: string;
@@ -12,7 +12,7 @@ interface StatusBarProps {
 
 export function StatusBar({
   pinnedCount = 0,
-  geminiLatencyMs = null,
+  providerLatencyMs = null,
   generatingCount = 0,
   notificationCount = 0,
   savedLabel = "-",
@@ -20,6 +20,8 @@ export function StatusBar({
   const playhead = useEditorStore((s) => s.playhead);
   const selectedClipId = useEditorStore((s) => s.selectedClipId);
   const timeline = useEditorStore((s) => s.timeline);
+  const provider = useEditorStore((s) => s.provider);
+  const providerLabel = provider === "gemini" ? "Gemini" : "Local";
   const tracks = timeline?.tracks ?? [];
   const videoTracks = tracks.filter((t) => t.kind === "video").length;
   const trackLabel = videoTracks > 0 ? `v1-${videoTracks}` : "no tracks";
@@ -51,9 +53,9 @@ export function StatusBar({
         <Sep />
         <span className="inline-flex items-center gap-1">
           <span className="size-[5px] rounded-full bg-success" />
-          Gemini{" "}
+          {providerLabel}{" "}
           <span className="text-fg-subtle">
-            {geminiLatencyMs != null ? `${geminiLatencyMs}ms` : "-"}
+            {providerLatencyMs != null ? `${providerLatencyMs}ms` : "-"}
           </span>
         </span>
         {generatingCount > 0 && (
