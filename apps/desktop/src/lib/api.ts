@@ -141,17 +141,32 @@ interface ChatStreamArgs {
 }
 
 export async function* streamChat(args: ChatStreamArgs): AsyncIterator<ChatStreamChunk> {
-  const response = await fetch(`${baseUrl}/chat`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...authHeaders() },
-    body: JSON.stringify({
-      messages: args.messages,
-      timeline: args.timeline ?? null,
-      asset_id: args.assetId ?? null,
-    }),
-  });
-  if (!response.ok || !response.body) {
-    throw new Error(`chat failed -> ${response.status}`);
+  let response: Response;
+  try {
+    response = await fetch(`${baseUrl}/chat`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "text/event-stream",
+        ...authHeaders(),
+      },
+      body: JSON.stringify({
+        messages: args.messages,
+        timeline: args.timeline ?? null,
+        asset_id: args.assetId ?? null,
+      }),
+    });
+  } catch (err) {
+    throw new Error(
+      `network error reaching ${baseUrl}/chat (cors/csp/webview?): ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    throw new Error(`chat ${response.status}: ${text || response.statusText}`);
+  }
+  if (!response.body) {
+    throw new Error("chat returned no body (webview streaming unsupported?)");
   }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();

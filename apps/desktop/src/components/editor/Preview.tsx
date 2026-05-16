@@ -3,7 +3,7 @@ import { Player } from "@remotion/player";
 import { AbsoluteFill, OffthreadVideo, Sequence } from "remotion";
 import { Film } from "lucide-react";
 import { useEditorStore } from "@/stores/editor-store";
-import type { Timeline, Clip } from "@/types/timeline";
+import type { Clip, Timeline } from "@/types/timeline";
 
 const FPS = 30;
 const DEFAULT_DIMS = { width: 1280, height: 720 };
@@ -51,6 +51,7 @@ function FrameOSComposition({ timeline, assetUrls }: CompositionProps) {
 export function Preview() {
   const timeline = useEditorStore((s) => s.timeline);
   const assets = useEditorStore((s) => s.assets);
+  const activeAssetId = useEditorStore((s) => s.activeAssetId);
 
   const assetUrls = useMemo(() => {
     const out: Record<string, string> = {};
@@ -60,11 +61,27 @@ export function Preview() {
     return out;
   }, [assets]);
 
-  const aspect = timeline?.metadata.target_aspect ?? "16:9";
-  const dims = DIMS[aspect] ?? DEFAULT_DIMS;
-  const durationFrames = Math.max(1, Math.round((timeline?.duration ?? 0) * FPS));
+  const activeAsset = assets.find((a) => a.id === activeAssetId);
 
   if (!timeline || timeline.tracks.length === 0) {
+    if (activeAsset?.signedUrl) {
+      return (
+        <div className="flex h-full items-center justify-center p-6">
+          <div className="w-full max-w-3xl overflow-hidden rounded-md border border-outline-variant bg-surface-container-high">
+            <video
+              key={activeAsset.id}
+              src={activeAsset.signedUrl}
+              controls
+              className="w-full"
+              style={{ aspectRatio: "16/9", objectFit: "contain", backgroundColor: "black" }}
+            />
+            <div className="border-t border-outline-variant px-3 py-1.5 text-[11px] text-on-surface-variant">
+              raw asset preview - click Auto-Edit to build a timeline
+            </div>
+          </div>
+        </div>
+      );
+    }
     return (
       <div className="flex h-full items-center justify-center p-6">
         <div className="flex aspect-video w-full max-w-3xl items-center justify-center rounded-md border border-outline-variant bg-surface-container-high">
@@ -76,6 +93,10 @@ export function Preview() {
       </div>
     );
   }
+
+  const aspect = timeline.metadata.target_aspect ?? "16:9";
+  const dims = DIMS[aspect] ?? DEFAULT_DIMS;
+  const durationFrames = Math.max(1, Math.round(timeline.duration * FPS));
 
   return (
     <div className="flex h-full items-center justify-center p-6">
