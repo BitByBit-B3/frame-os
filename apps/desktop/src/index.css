@@ -13,14 +13,85 @@
   }
 
   body {
-    font-family: theme("fontFamily.sans");
-    background-color: rgb(var(--surface));
-    color: rgb(var(--on-surface));
+    font-family: var(--font-sans);
+    font-size: 11.5px;
+    line-height: 1.35;
+    background-color: var(--bg-canvas);
+    color: var(--fg-default);
     -webkit-font-smoothing: antialiased;
+    font-feature-settings: 'cv11', 'ss01';
   }
 
   :focus-visible {
-    outline: 2px solid rgb(var(--primary));
-    outline-offset: 2px;
+    outline: 1px solid var(--accent);
+    outline-offset: 1px;
+    border-radius: 2px;
+  }
+
+  ::selection {
+    background: var(--accent-soft);
+  }
+}
+
+@layer utilities {
+  .font-mono {
+    font-family: var(--font-mono);
+    font-feature-settings: 'tnum';
+    letter-spacing: -0.01em;
+  }
+}
+
+@layer components {
+  .nle-scroll {
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+  }
+  .nle-scroll::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  .nle-scroll::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  .nle-scroll::-webkit-scrollbar-thumb {
+    background: var(--border-strong);
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  .nle-scroll::-webkit-scrollbar-thumb:hover {
+    background: var(--fg-faint);
+    background-clip: padding-box;
+  }
+}
+
+@keyframes nle-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+
+@keyframes nle-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+@keyframes nle-blink {
+  0%,
+  49% {
+    opacity: 1;
+  }
+  50%,
+  100% {
+    opacity: 0;
   }
 }

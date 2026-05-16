@@ -7,7 +7,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from app.core import ffmpeg as ffmpeg_helper
-from app.core.registry import get_asset
+from app.core.registry import AssetRecord, get_asset, persist_asset, register_asset
 from app.core.storage import storage
 from app.models.timeline import Timeline
 
@@ -25,6 +25,7 @@ _ASPECT_TO_DIMS = {
 class ExportRequest(BaseModel):
     asset_id: str
     timeline: Timeline
+    project_id: str | None = None
 
 
 class ExportResponse(BaseModel):
@@ -33,6 +34,8 @@ class ExportResponse(BaseModel):
     duration_seconds: float
     clip_count: int
     caption_count: int
+    export_asset_id: str | None = None
+    project_id: str | None = None
 
 
 @router.post("", response_model=ExportResponse)
@@ -99,11 +102,33 @@ async def export_timeline(request: ExportRequest) -> ExportResponse:
     await storage.put_object(output_key, body, content_type="video/mp4")
     signed_url = await storage.presigned_url(output_key, expires=3600)
 
+    project_id = request.project_id or record.project_id
+    export_record = AssetRecord(
+        asset_id=out_id,
+        filename=f"export-{out_id}.mp4",
+        s3_key=output_key,
+        size_bytes=len(body),
+        content_type="video/mp4",
+        kind="video",
+        duration_seconds=request.timeline.duration,
+        project_id=project_id,
+    )
+    register_asset(export_record)
+    try:
+        await persist_asset(export_record)
+    except Exception as exc:  # noqa: BLE001
+        log.warning(
+            "frameos.export.persist_failed",
+            asset_id=out_id,
+            error=str(exc),
+        )
+
     log.info(
         "frameos.export.done",
         asset_id=request.asset_id,
         output_key=output_key,
         size_bytes=len(body),
+        project_id=project_id,
     )
 
     return ExportResponse(
@@ -112,4 +137,6 @@ async def export_timeline(request: ExportRequest) -> ExportResponse:
         duration_seconds=request.timeline.duration,
         clip_count=len(video_clips),
         caption_count=len(burn_captions),
+        export_asset_id=out_id,
+        project_id=project_id,
     )

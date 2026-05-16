@@ -36,6 +36,8 @@ class Settings(BaseSettings):
     whisper_device: str = "cpu"
     whisper_compute_type: str = "int8"
 
+    sqlite_path: str = "/data/frameos.db"
+
 
 settings = Settings()
 

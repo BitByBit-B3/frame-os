@@ -36,6 +36,60 @@ export type ProvidersResponse = z.infer<typeof ProvidersResponseSchema>;
 const AssetKindSchema = z.enum(["video", "image", "audio"]);
 export type AssetKind = z.infer<typeof AssetKindSchema>;
 
+const ProjectSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  created_at: z.union([z.number(), z.string()]),
+  updated_at: z.union([z.number(), z.string()]).nullish(),
+  target_aspect: z.string().default("16:9"),
+  target_duration_seconds: z.number().nullish(),
+  asset_count: z.number().nullish(),
+});
+type RawProject = z.infer<typeof ProjectSchema>;
+export interface ProjectDTO {
+  id: string;
+  name: string;
+  createdAt: number;
+  updatedAt?: number;
+  targetAspect: string;
+  durationSeconds?: number | null;
+  assetCount?: number;
+}
+
+function toProjectDTO(raw: RawProject): ProjectDTO {
+  const createdAt =
+    typeof raw.created_at === "number"
+      ? raw.created_at
+      : Date.parse(raw.created_at) || Date.now();
+  const updatedAt =
+    raw.updated_at == null
+      ? undefined
+      : typeof raw.updated_at === "number"
+        ? raw.updated_at
+        : Date.parse(raw.updated_at) || createdAt;
+  return {
+    id: raw.id,
+    name: raw.name,
+    createdAt,
+    updatedAt,
+    targetAspect: raw.target_aspect ?? "16:9",
+    durationSeconds: raw.target_duration_seconds ?? null,
+    assetCount: raw.asset_count ?? 0,
+  };
+}
+
+interface CreateProjectInput {
+  name: string;
+  targetAspect?: string;
+  targetDurationSeconds?: number | null;
+}
+
+interface UpdateProjectPatch {
+  name?: string;
+  targetAspect?: string;
+  targetDurationSeconds?: number | null;
+}
+
 const AssetSummarySchema = z.object({
   asset_id: z.string(),
   filename: z.string(),
@@ -157,6 +211,80 @@ async function uploadAsset(file: File): Promise<AssetSummary> {
     throw new Error(`upload failed -> ${response.status} ${text}`);
   }
   return normalizeAssetSummary(AssetSummarySchema.parse(await response.json()));
+}
+
+async function listProjects(): Promise<ProjectDTO[]> {
+  const response = await fetch(`${baseUrl}/projects`, { headers: authHeaders() });
+  if (response.status === 404) return [];
+  if (!response.ok) throw new Error(`GET /projects -> ${response.status}`);
+  const payload = await response.json();
+  if (!Array.isArray(payload)) return [];
+  return payload.map((row: unknown) => toProjectDTO(ProjectSchema.parse(row)));
+}
+
+async function createProject(input: CreateProjectInput): Promise<ProjectDTO> {
+  const response = await fetch(`${baseUrl}/projects`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({
+      name: input.name,
+      target_aspect: input.targetAspect ?? "16:9",
+      target_duration_seconds: input.targetDurationSeconds ?? null,
+    }),
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    throw new Error(`POST /projects -> ${response.status} ${text}`);
+  }
+  return toProjectDTO(ProjectSchema.parse(await response.json()));
+}
+
+async function getProject(id: string): Promise<ProjectDTO> {
+  const response = await fetch(`${baseUrl}/projects/${id}`, { headers: authHeaders() });
+  if (!response.ok) throw new Error(`GET /projects/${id} -> ${response.status}`);
+  return toProjectDTO(ProjectSchema.parse(await response.json()));
+}
+
+async function updateProject(id: string, patch: UpdateProjectPatch): Promise<ProjectDTO> {
+  const response = await fetch(`${baseUrl}/projects/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...authHeaders() },
+    body: JSON.stringify({
+      name: patch.name,
+      target_aspect: patch.targetAspect,
+      target_duration_seconds: patch.targetDurationSeconds,
+    }),
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => "");
+    throw new Error(`PATCH /projects/${id} -> ${response.status} ${text}`);
+  }
+  return toProjectDTO(ProjectSchema.parse(await response.json()));
+}
+
+async function deleteProject(id: string): Promise<void> {
+  const response = await fetch(`${baseUrl}/projects/${id}`, {
+    method: "DELETE",
+    headers: authHeaders(),
+  });
+  if (!response.ok && response.status !== 404) {
+    throw new Error(`DELETE /projects/${id} -> ${response.status}`);
+  }
+}
+
+async function listProjectAssets(projectId: string): Promise<AssetSummary[]> {
+  const response = await fetch(`${baseUrl}/projects/${projectId}/assets`, {
+    headers: authHeaders(),
+  });
+  if (response.status === 404) return [];
+  if (!response.ok) {
+    throw new Error(`GET /projects/${projectId}/assets -> ${response.status}`);
+  }
+  const payload = await response.json();
+  if (!Array.isArray(payload)) return [];
+  return payload.map((row: unknown) =>
+    normalizeAssetSummary(AssetSummarySchema.parse(row)),
+  );
 }
 
 export interface ToolCallEvent {
@@ -359,11 +487,84 @@ function parseCrewEvent(
   }
 }
 
+const GenerateImageResponseSchema = z.object({
+  asset_id: z.string(),
+  signed_url: z.string(),
+  filename: z.string().optional(),
+  duration_seconds: z.number().nullable().optional(),
+  content_type: z.string().optional(),
+  width: z.number().optional(),
+  height: z.number().optional(),
+});
+export type GenerateImageResponse = z.infer<typeof GenerateImageResponseSchema>;
+
+const GenerateVideoResponseSchema = z.object({
+  asset_id: z.string(),
+  signed_url: z.string(),
+  filename: z.string().optional(),
+  duration_seconds: z.number().nullable().optional(),
+  content_type: z.string().optional(),
+});
+export type GenerateVideoResponse = z.infer<typeof GenerateVideoResponseSchema>;
+
+const GenerateMusicResponseSchema = z.object({
+  asset_id: z.string(),
+  signed_url: z.string(),
+  filename: z.string().optional(),
+  duration_seconds: z.number().nullable().optional(),
+  content_type: z.string().optional(),
+});
+export type GenerateMusicResponse = z.infer<typeof GenerateMusicResponseSchema>;
+
+export interface GenerateImageRequest {
+  prompt: string;
+  width?: number;
+  height?: number;
+  project_id?: string;
+}
+
+export interface GenerateVideoRequest {
+  prompt: string;
+  seed_image_url?: string;
+  duration_seconds?: number;
+  project_id?: string;
+}
+
+export interface GenerateMusicRequest {
+  prompt: string;
+  duration_seconds?: number;
+  project_id?: string;
+}
+
+async function generateImage(
+  req: GenerateImageRequest,
+): Promise<GenerateImageResponse> {
+  return postJSON("/generate/image", req, GenerateImageResponseSchema);
+}
+
+async function generateVideo(
+  req: GenerateVideoRequest,
+): Promise<GenerateVideoResponse> {
+  return postJSON("/generate/video", req, GenerateVideoResponseSchema);
+}
+
+async function generateMusic(
+  req: GenerateMusicRequest,
+): Promise<GenerateMusicResponse> {
+  return postJSON("/generate/music", req, GenerateMusicResponseSchema);
+}
+
 export const apiClient = {
   baseUrl,
   health: () => getJSON("/health", HealthSchema),
   providers: () => getJSON("/providers", ProvidersResponseSchema),
   uploadAsset,
+  listProjects,
+  createProject,
+  getProject,
+  updateProject,
+  deleteProject,
+  listProjectAssets,
   listAssets: async (): Promise<AssetSummary[]> =>
     (await getJSON("/assets", z.array(AssetSummarySchema))).map(
       normalizeAssetSummary,
@@ -393,4 +594,7 @@ export const apiClient = {
     ),
   streamChat,
   streamCrew,
+  generateImage,
+  generateVideo,
+  generateMusic,
 };

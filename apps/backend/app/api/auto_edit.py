@@ -29,6 +29,7 @@ router = APIRouter(prefix="/auto-edit", tags=["auto-edit"])
 class AutoEditRequest(BaseModel):
     asset_id: str
     goal: str
+    project_id: str | None = None
 
 
 class AutoEditResponse(BaseModel):
@@ -46,7 +47,10 @@ async def auto_edit(
     if record is None:
         raise HTTPException(404, f"asset {request.asset_id} not found")
 
-    analysis = await _do_analyze(AnalysisRequest(asset_id=request.asset_id), provider)
+    analysis = await _do_analyze(
+        AnalysisRequest(asset_id=request.asset_id, project_id=request.project_id),
+        provider,
+    )
 
     if record.kind == "image":
         timeline = _image_timeline(request.asset_id, analysis)

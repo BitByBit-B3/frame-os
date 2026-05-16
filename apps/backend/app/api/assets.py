@@ -3,13 +3,19 @@ import uuid
 from pathlib import Path
 
 import structlog
-from fastapi import APIRouter, File, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel
 
-from app.core import gemini_file_api
+from app.core import db, gemini_file_api
 from app.core.image_processing import convert_heic_to_jpeg
 from app.core.media_kind import MediaKind, detect_kind, is_heic
-from app.core.registry import AssetRecord, all_assets, get_asset, register_asset
+from app.core.registry import (
+    AssetRecord,
+    all_assets,
+    get_asset,
+    persist_asset,
+    register_asset,
+)
 from app.core.settings import is_real_gemini_key
 from app.core.storage import storage
 
@@ -19,6 +25,7 @@ router = APIRouter(prefix="/assets", tags=["assets"])
 
 class AssetSummary(BaseModel):
     asset_id: str
+    project_id: str | None
     filename: str
     size_bytes: int
     s3_key: str
@@ -29,10 +36,28 @@ class AssetSummary(BaseModel):
     kind: MediaKind
 
 
+async def _resolve_project_id(project_id: str | None) -> str | None:
+    if project_id is None:
+        return None
+    cleaned = project_id.strip()
+    if not cleaned:
+        return None
+    row = await db.fetch_one("SELECT id FROM projects WHERE id = ?", (cleaned,))
+    if row is None:
+        raise HTTPException(404, f"project {cleaned} not found")
+    return cleaned
+
+
 @router.post("", response_model=AssetSummary, status_code=201)
-async def upload_asset(file: UploadFile = File(...)) -> AssetSummary:
+async def upload_asset(
+    file: UploadFile = File(...),
+    project_id_query: str | None = Query(default=None, alias="project_id"),
+    project_id_form: str | None = Form(default=None, alias="project_id"),
+) -> AssetSummary:
     if not file.filename:
         raise HTTPException(400, "missing filename")
+
+    project_id = await _resolve_project_id(project_id_form or project_id_query)
 
     asset_id = str(uuid.uuid4())
     filename = file.filename
@@ -78,16 +103,29 @@ async def upload_asset(file: UploadFile = File(...)) -> AssetSummary:
         content_type=content_type,
         gemini_file_name=gemini_file_name,
         kind=kind,
+        project_id=project_id,
     )
     register_asset(record)
+    try:
+        await persist_asset(record)
+    except Exception as exc:  # noqa: BLE001
+        log.warning(
+            "frameos.assets.persist_failed",
+            asset_id=asset_id,
+            error=str(exc),
+        )
 
     signed_url = await storage.presigned_url(s3_key, expires=3600)
     return _to_summary(record, signed_url)
 
 
 @router.get("", response_model=list[AssetSummary])
-async def list_assets() -> list[AssetSummary]:
+async def list_assets(
+    project_id: str | None = Query(default=None),
+) -> list[AssetSummary]:
     records = all_assets()
+    if project_id is not None:
+        records = [r for r in records if r.project_id == project_id]
     summaries: list[AssetSummary] = []
     for record in records:
         signed_url = await storage.presigned_url(record.s3_key, expires=3600)
@@ -107,6 +145,7 @@ async def get_asset_summary(asset_id: str) -> AssetSummary:
 def _to_summary(record: AssetRecord, signed_url: str) -> AssetSummary:
     return AssetSummary(
         asset_id=record.asset_id,
+        project_id=record.project_id,
         filename=record.filename,
         size_bytes=record.size_bytes,
         s3_key=record.s3_key,

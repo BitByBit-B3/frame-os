@@ -4,10 +4,31 @@ import type { Caption, ImageStill, Timeline } from "@/types/timeline";
 
 export type LLMProvider = "gemini" | "local";
 
+export type AppView =
+  | "splash"
+  | "wizard"
+  | "editor"
+  | "thumbnail-studio"
+  | "broll-studio";
+
+export type WorkspaceMode = "edit" | "color" | "captions" | "audio" | "deliver";
+
+export interface PinnedRef {
+  id: string;
+  kind: "clip" | "frame";
+  label: string;
+  range: string;
+  palette?: number;
+}
+
 export interface Project {
   id: string;
   name: string;
   createdAt: number;
+  updatedAt?: number;
+  targetAspect: string;
+  durationSeconds?: number | null;
+  assetCount?: number;
 }
 
 export type PipelineState = "idle" | "running" | "ok" | "failed";
@@ -37,7 +58,34 @@ interface EditorStore {
   provider: LLMProvider;
   setProvider: (provider: LLMProvider) => void;
 
+  currentView: AppView;
+  workspace: WorkspaceMode;
+  setCurrentView: (view: AppView) => void;
+  setWorkspace: (workspace: WorkspaceMode) => void;
+
+  pinnedRefs: PinnedRef[];
+  pinRef: (ref: PinnedRef) => void;
+  unpinRef: (id: string) => void;
+  clearPinned: () => void;
+
+  commandPaletteOpen: boolean;
+  openCommandPalette: () => void;
+  closeCommandPalette: () => void;
+
+  aiToolsOpen: boolean;
+  toggleAITools: () => void;
+
+  projects: Project[];
+  activeProjectId: string | null;
+  addProject: (project: Project) => void;
+  setActiveProject: (id: string | null) => void;
+  updateProject: (id: string, patch: Partial<Project>) => void;
+  removeProject: (id: string) => void;
+  setProjects: (projects: Project[]) => void;
+
   project: Project | null;
+  setProject: (project: Project | null) => void;
+
   assets: Asset[];
   activeAssetId: string | null;
   timeline: Timeline | null;
@@ -48,7 +96,6 @@ interface EditorStore {
   isExporting: boolean;
   lastExportUrl: string | null;
 
-  setProject: (project: Project | null) => void;
   addAsset: (asset: Asset) => void;
   updateAsset: (id: string, patch: Partial<Asset>) => void;
   removeAsset: (id: string) => void;
@@ -85,6 +132,55 @@ export const useEditorStore = create<EditorStore>()(
     (set) => ({
       provider: "gemini",
       setProvider: (provider) => set({ provider }),
+
+      currentView: "splash",
+      workspace: "edit",
+      setCurrentView: (currentView) => set({ currentView }),
+      setWorkspace: (workspace) => set({ workspace }),
+
+      pinnedRefs: [],
+      pinRef: (ref) =>
+        set((s) =>
+          s.pinnedRefs.some((p) => p.id === ref.id)
+            ? s
+            : { pinnedRefs: [...s.pinnedRefs, ref] },
+        ),
+      unpinRef: (id) =>
+        set((s) => ({ pinnedRefs: s.pinnedRefs.filter((p) => p.id !== id) })),
+      clearPinned: () => set({ pinnedRefs: [] }),
+
+      commandPaletteOpen: false,
+      openCommandPalette: () => set({ commandPaletteOpen: true }),
+      closeCommandPalette: () => set({ commandPaletteOpen: false }),
+
+      aiToolsOpen: false,
+      toggleAITools: () => set((s) => ({ aiToolsOpen: !s.aiToolsOpen })),
+
+      projects: [],
+      activeProjectId: null,
+      addProject: (project) =>
+        set((s) => ({
+          projects: s.projects.some((p) => p.id === project.id)
+            ? s.projects.map((p) => (p.id === project.id ? project : p))
+            : [project, ...s.projects],
+        })),
+      setActiveProject: (id) =>
+        set((s) => ({
+          activeProjectId: id,
+          project: id ? (s.projects.find((p) => p.id === id) ?? s.project) : null,
+        })),
+      updateProject: (id, patch) =>
+        set((s) => ({
+          projects: s.projects.map((p) => (p.id === id ? { ...p, ...patch } : p)),
+          project: s.project && s.project.id === id ? { ...s.project, ...patch } : s.project,
+        })),
+      removeProject: (id) =>
+        set((s) => ({
+          projects: s.projects.filter((p) => p.id !== id),
+          activeProjectId: s.activeProjectId === id ? null : s.activeProjectId,
+          project: s.project && s.project.id === id ? null : s.project,
+        })),
+      setProjects: (projects) => set({ projects }),
 
       ...sessionInitial,
 
@@ -169,7 +265,11 @@ export const useEditorStore = create<EditorStore>()(
     {
       name: "frameos-editor",
       storage: createJSONStorage(() => localStorage),
-      partialize: (state) => ({ provider: state.provider }),
+      partialize: (state) => ({
+        provider: state.provider,
+        projects: state.projects,
+        activeProjectId: state.activeProjectId,
+      }),
     },
   ),
 );

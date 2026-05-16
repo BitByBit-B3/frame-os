@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from app.core import project_context
 from app.core.crew import CAPTIONER, EDITOR, PLANNER, CrewRole, role_for
 from app.core.llm.base import ChatMessage, LLMProvider
 from app.core.llm.factory import provider_from_header
@@ -41,8 +42,11 @@ def _sse(event: str, payload: dict[str, Any]) -> str:
 def _build_context_block(
     timeline: dict[str, Any] | None,
     asset_id: str | None,
+    project_context_text: str = "",
 ) -> str:
     parts: list[str] = []
+    if project_context_text:
+        parts.append(project_context_text)
     if timeline is not None:
         parts.append("current timeline JSON:\n" + json.dumps(timeline, default=str))
     if asset_id:
@@ -253,7 +257,10 @@ async def crew(
     provider: LLMProvider = Depends(provider_from_header),
 ) -> StreamingResponse:
     user_request = _last_user_text(request.messages)
-    context_block = _build_context_block(request.timeline, request.asset_id)
+    project_text = await project_context.build_for_chat(request.project_id)
+    context_block = _build_context_block(
+        request.timeline, request.asset_id, project_text
+    )
 
     return StreamingResponse(
         _crew_stream(user_request, context_block, provider),

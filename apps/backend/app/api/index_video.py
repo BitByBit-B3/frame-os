@@ -21,6 +21,7 @@ class IndexRequest(BaseModel):
     asset_id: str
     frame_interval_seconds: float = 5.0
     include_frames: bool = False
+    project_id: str | None = None
 
 
 class IndexedItem(BaseModel):
@@ -65,20 +66,30 @@ async def index_asset(request: IndexRequest) -> IndexResponse:
     if record is None:
         raise HTTPException(404, f"asset {request.asset_id} not found")
 
-    log.info("frameos.index.starting", asset_id=request.asset_id, kind=record.kind)
+    project_id = request.project_id or record.project_id
+
+    log.info(
+        "frameos.index.starting",
+        asset_id=request.asset_id,
+        kind=record.kind,
+        project_id=project_id,
+    )
 
     qdrant = get_qdrant()
     await ensure_collection(qdrant)
 
     if record.kind == "image":
-        return await _index_image(record, request, qdrant)
+        return await _index_image(record, request, qdrant, project_id)
     if record.kind == "audio":
-        return await _index_audio(record, request, qdrant)
-    return await _index_video(record, request, qdrant)
+        return await _index_audio(record, request, qdrant, project_id)
+    return await _index_video(record, request, qdrant, project_id)
 
 
 async def _index_video(
-    record: AssetRecord, request: IndexRequest, qdrant: AsyncQdrantClient
+    record: AssetRecord,
+    request: IndexRequest,
+    qdrant: AsyncQdrantClient,
+    project_id: str | None,
 ) -> IndexResponse:
     source_bytes = await storage.get_object(record.s3_key)
     suffix = Path(record.filename).suffix or ".mp4"
@@ -121,6 +132,7 @@ async def _index_video(
                     vector=vector,
                     payload={
                         "asset_id": request.asset_id,
+                        "project_id": project_id,
                         "timestamp": float(timestamp),
                         "kind": "frame",
                         "text": description,
@@ -144,6 +156,7 @@ async def _index_video(
                 vector=vector,
                 payload={
                     "asset_id": request.asset_id,
+                    "project_id": project_id,
                     "timestamp": float(start),
                     "end": float(end),
                     "kind": "transcript",
@@ -160,6 +173,7 @@ async def _index_video(
     log.info(
         "frameos.index.done",
         asset_id=request.asset_id,
+        project_id=project_id,
         points=len(points),
     )
 
@@ -176,7 +190,10 @@ async def _index_video(
 
 
 async def _index_image(
-    record: AssetRecord, request: IndexRequest, qdrant: AsyncQdrantClient
+    record: AssetRecord,
+    request: IndexRequest,
+    qdrant: AsyncQdrantClient,
+    project_id: str | None,
 ) -> IndexResponse:
     source_bytes = await storage.get_object(record.s3_key)
     suffix = Path(record.filename).suffix or ".jpg"
@@ -209,6 +226,7 @@ async def _index_image(
                     vector=vector,
                     payload={
                         "asset_id": request.asset_id,
+                        "project_id": project_id,
                         "timestamp": 0.0,
                         "kind": "frame",
                         "text": description,
@@ -223,6 +241,7 @@ async def _index_image(
     log.info(
         "frameos.index.done",
         asset_id=request.asset_id,
+        project_id=project_id,
         kind="image",
         points=len(points),
     )
@@ -237,7 +256,10 @@ async def _index_image(
 
 
 async def _index_audio(
-    record: AssetRecord, request: IndexRequest, qdrant: AsyncQdrantClient
+    record: AssetRecord,
+    request: IndexRequest,
+    qdrant: AsyncQdrantClient,
+    project_id: str | None,
 ) -> IndexResponse:
     source_bytes = await storage.get_object(record.s3_key)
     suffix = Path(record.filename).suffix or ".mp3"
@@ -270,6 +292,7 @@ async def _index_audio(
                 vector=vector,
                 payload={
                     "asset_id": request.asset_id,
+                    "project_id": project_id,
                     "timestamp": float(start),
                     "end": float(end),
                     "kind": "transcript",
@@ -286,6 +309,7 @@ async def _index_audio(
     log.info(
         "frameos.index.done",
         asset_id=request.asset_id,
+        project_id=project_id,
         kind="audio",
         points=len(points),
     )

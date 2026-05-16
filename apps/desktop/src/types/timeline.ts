@@ -56,11 +56,20 @@ export interface Track {
   image_stills?: ImageStill[];
 }
 
+export interface TimelineMarker {
+  frame: number;
+  name: string;
+  color?: "blue" | "green" | "yellow" | "purple" | "red";
+}
+
 export interface TimelineMetadata {
   gemini_plan_id?: string;
   virality_score?: number;
   target_aspect: string;
   target_duration?: number;
+  retention?: number[];
+  heatmap?: number[];
+  markers?: TimelineMarker[];
 }
 
 export interface Timeline {

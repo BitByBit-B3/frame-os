@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
+from app.core import project_context
 from app.core.llm.base import ChatMessage, LLMProvider
 from app.core.llm.factory import provider_from_header
 from app.core.prompts import CHAT_SYSTEM_PROMPT
@@ -55,7 +56,10 @@ async def chat(
     request: ChatRequest,
     provider: LLMProvider = Depends(provider_from_header),
 ) -> StreamingResponse:
+    context_str = await project_context.build_for_chat(request.project_id)
     system_parts = [CHAT_SYSTEM_PROMPT]
+    if context_str:
+        system_parts.append(context_str)
     if request.timeline is not None:
         system_parts.append(
             "Current timeline JSON:\n" + json.dumps(request.timeline, default=str)

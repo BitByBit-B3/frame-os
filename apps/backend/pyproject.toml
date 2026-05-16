@@ -19,6 +19,12 @@ dependencies = [
     "faster-whisper>=1.0.3",
     "Pillow>=11.0.0",
     "pillow-heif>=0.18.0",
+    "torch>=2.4.0",
+    "diffusers>=0.30.0",
+    "transformers>=4.45.0",
+    "accelerate>=1.0.0",
+    "sentencepiece>=0.2.0",
+    "aiosqlite>=0.20.0",
 ]
 
 [dependency-groups]

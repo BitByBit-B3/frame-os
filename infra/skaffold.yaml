@@ -28,5 +28,6 @@ manifests:
     - k8s/qdrant-deployment.yaml
     - k8s/qdrant-service.yaml
     - k8s/ollama-host-service.yaml
+    - k8s/backend-pvc.yaml
     - k8s/backend-deployment.yaml
     - k8s/backend-service.yaml

@@ -13,13 +13,24 @@ from app.api import (
     chat,
     crew,
     export,
+    generate_image,
+    generate_music,
+    generate_video,
     health,
     index_video,
+    projects,
     providers,
     search,
     transcribe,
 )
-from app.core.registry import AssetRecord, register_asset
+from app.core import db
+from app.core.registry import (
+    AssetRecord,
+    get_asset,
+    hydrate_assets_from_db,
+    persist_asset,
+    register_asset,
+)
 from app.core.settings import settings
 from app.core.storage import storage
 
@@ -45,15 +56,24 @@ async def _hydrate_assets_from_storage() -> int:
             continue
         stem = Path(key).stem
         filename = key.split("/", 1)[1]
-        register_asset(
-            AssetRecord(
-                asset_id=stem,
-                filename=filename,
-                s3_key=key,
-                size_bytes=int(obj.get("Size") or 0),
-                content_type="video/mp4",
-            )
+        if get_asset(stem) is not None:
+            continue
+        record = AssetRecord(
+            asset_id=stem,
+            filename=filename,
+            s3_key=key,
+            size_bytes=int(obj.get("Size") or 0),
+            content_type="video/mp4",
         )
+        register_asset(record)
+        try:
+            await persist_asset(record)
+        except Exception as exc:  # noqa: BLE001
+            log.warning(
+                "frameos.startup.persist_failed",
+                asset_id=stem,
+                error=str(exc),
+            )
         count += 1
     return count
 
@@ -61,6 +81,18 @@ async def _hydrate_assets_from_storage() -> int:
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     log.info("frameos.backend.starting", env=settings.env, port=settings.port)
+    try:
+        await db.init_db()
+    except Exception as exc:  # noqa: BLE001
+        log.warning("frameos.startup.db_init_failed", error=str(exc))
+
+    try:
+        hydrated_from_db = await hydrate_assets_from_db()
+    except Exception as exc:  # noqa: BLE001
+        log.warning("frameos.startup.db_hydrate_failed", error=str(exc))
+        hydrated_from_db = 0
+    log.info("frameos.startup.assets_from_db", count=hydrated_from_db)
+
     restored = await _hydrate_assets_from_storage()
     log.info("frameos.startup.assets_restored", count=restored)
     yield
@@ -83,6 +115,7 @@ app.add_middleware(
 
 app.include_router(health.router)
 app.include_router(providers.router)
+app.include_router(projects.router)
 app.include_router(assets.router)
 app.include_router(analysis.router)
 app.include_router(auto_edit.router)
@@ -92,6 +125,9 @@ app.include_router(export.router)
 app.include_router(transcribe.router)
 app.include_router(index_video.router)
 app.include_router(search.router)
+app.include_router(generate_image.router)
+app.include_router(generate_video.router)
+app.include_router(generate_music.router)
 
 
 @app.get("/")

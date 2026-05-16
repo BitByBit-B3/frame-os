@@ -23,6 +23,7 @@ router = APIRouter(prefix="/analysis", tags=["analysis"])
 
 class AnalysisRequest(BaseModel):
     asset_id: str
+    project_id: str | None = None
 
 
 @router.post("", response_model=Analysis)
