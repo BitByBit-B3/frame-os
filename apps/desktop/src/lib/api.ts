@@ -121,17 +121,34 @@ async function uploadAsset(file: File): Promise<AssetSummary> {
   return AssetSummarySchema.parse(await response.json());
 }
 
+export interface ToolCallEvent {
+  id: string;
+  name: string;
+  arguments: Record<string, unknown>;
+}
+
 export interface ChatStreamChunk {
   delta?: string;
+  toolCall?: ToolCallEvent;
   done?: boolean;
   provider?: string;
 }
 
-export async function* streamChat(messages: Array<{ role: string; content: string }>): AsyncIterator<ChatStreamChunk> {
+interface ChatStreamArgs {
+  messages: Array<{ role: string; content: string }>;
+  timeline?: unknown;
+  assetId?: string | null;
+}
+
+export async function* streamChat(args: ChatStreamArgs): AsyncIterator<ChatStreamChunk> {
   const response = await fetch(`${baseUrl}/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json", ...authHeaders() },
-    body: JSON.stringify({ messages }),
+    body: JSON.stringify({
+      messages: args.messages,
+      timeline: args.timeline ?? null,
+      asset_id: args.assetId ?? null,
+    }),
   });
   if (!response.ok || !response.body) {
     throw new Error(`chat failed -> ${response.status}`);
@@ -159,6 +176,14 @@ export async function* streamChat(messages: Array<{ role: string; content: strin
           yield { provider: json.name };
         } else if (json.type === "text-delta") {
           yield { delta: json.delta };
+        } else if (json.type === "tool-call") {
+          yield {
+            toolCall: {
+              id: json.tool_call.id,
+              name: json.tool_call.name,
+              arguments: json.tool_call.arguments ?? {},
+            },
+          };
         } else if (json.type === "done") {
           yield { done: true };
           return;

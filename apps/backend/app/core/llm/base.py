@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
-from typing import Literal, Protocol, runtime_checkable
+from dataclasses import dataclass, field
+from typing import Any, Literal, Protocol, runtime_checkable
 
 Role = Literal["system", "user", "assistant", "tool"]
 ProviderName = Literal["gemini", "local"]
@@ -14,8 +14,16 @@ class ChatMessage:
 
 
 @dataclass(slots=True)
+class ToolCall:
+    id: str
+    name: str
+    arguments: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(slots=True)
 class ChatChunk:
-    delta: str
+    delta: str = ""
+    tool_call: ToolCall | None = None
     done: bool = False
 
 
@@ -35,6 +43,7 @@ class LLMProvider(Protocol):
         messages: list[ChatMessage],
         model: str | None = None,
         stream: bool = True,
+        tools: list[dict[str, Any]] | None = None,
     ) -> AsyncIterator[ChatChunk]: ...
 
     async def embed(self, text: str, model: str | None = None) -> EmbedResult: ...

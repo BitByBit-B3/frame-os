@@ -1,9 +1,11 @@
 import base64
+import uuid
 from collections.abc import AsyncIterator
+from typing import Any
 
 import ollama
 
-from app.core.llm.base import ChatChunk, ChatMessage, EmbedResult
+from app.core.llm.base import ChatChunk, ChatMessage, EmbedResult, ToolCall
 from app.core.settings import settings
 
 
@@ -19,6 +21,7 @@ class OllamaProvider:
         messages: list[ChatMessage],
         model: str | None = None,
         stream: bool = True,
+        tools: list[dict[str, Any]] | None = None,
     ) -> AsyncIterator[ChatChunk]:
         ollama_messages: list[dict[str, object]] = []
         for m in messages:
@@ -27,16 +30,38 @@ class OllamaProvider:
                 entry["images"] = m.images
             ollama_messages.append(entry)
 
-        async for chunk in await self._client.chat(
-            model=model or settings.ollama_text_model,
-            messages=ollama_messages,
-            stream=stream,
-        ):
+        kwargs: dict[str, Any] = {
+            "model": model or settings.ollama_text_model,
+            "messages": ollama_messages,
+            "stream": stream,
+        }
+        if tools:
+            kwargs["tools"] = [{"type": "function", "function": t} for t in tools]
+
+        async for chunk in await self._client.chat(**kwargs):
             message = chunk.get("message") or {}
-            yield ChatChunk(
-                delta=str(message.get("content", "")),
-                done=bool(chunk.get("done", False)),
-            )
+            content = message.get("content")
+            if content:
+                yield ChatChunk(delta=str(content))
+            for tc in message.get("tool_calls") or []:
+                fn = tc.get("function") or {}
+                args = fn.get("arguments") or {}
+                if isinstance(args, str):
+                    import json
+                    try:
+                        args = json.loads(args)
+                    except Exception:  # noqa: BLE001
+                        args = {}
+                yield ChatChunk(
+                    tool_call=ToolCall(
+                        id=str(uuid.uuid4()),
+                        name=str(fn.get("name", "")),
+                        arguments=dict(args),
+                    )
+                )
+            if chunk.get("done"):
+                yield ChatChunk(done=True)
+                return
 
     async def embed(self, text: str, model: str | None = None) -> EmbedResult:
         result = await self._client.embeddings(

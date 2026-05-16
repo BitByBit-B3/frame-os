@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import type { Timeline } from "@/types/timeline";
+import type { Caption, Timeline } from "@/types/timeline";
 
 export type LLMProvider = "gemini" | "local";
 
@@ -48,6 +48,9 @@ interface EditorStore {
   setAutoEditing: (v: boolean) => void;
   setExporting: (v: boolean) => void;
   setLastExportUrl: (url: string | null) => void;
+  trimClip: (clipId: string, inSeconds: number, outSeconds: number) => void;
+  deleteClip: (clipId: string) => void;
+  addCaption: (caption: Caption) => void;
   reset: () => void;
 }
 
@@ -91,6 +94,49 @@ export const useEditorStore = create<EditorStore>()(
       setAutoEditing: (v) => set({ isAutoEditing: v }),
       setExporting: (v) => set({ isExporting: v }),
       setLastExportUrl: (url) => set({ lastExportUrl: url }),
+      trimClip: (clipId, inSeconds, outSeconds) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          return {
+            timeline: {
+              ...s.timeline,
+              tracks: s.timeline.tracks.map((t) => ({
+                ...t,
+                clips: t.clips?.map((c) =>
+                  c.id === clipId ? { ...c, in: inSeconds, out: outSeconds } : c,
+                ),
+              })),
+            },
+          };
+        }),
+      deleteClip: (clipId) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          return {
+            timeline: {
+              ...s.timeline,
+              tracks: s.timeline.tracks.map((t) => ({
+                ...t,
+                clips: t.clips?.filter((c) => c.id !== clipId),
+              })),
+            },
+            selectedClipId: s.selectedClipId === clipId ? null : s.selectedClipId,
+          };
+        }),
+      addCaption: (caption) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          const tracks = s.timeline.tracks.map((t) =>
+            t.kind === "captions"
+              ? { ...t, captions: [...(t.captions ?? []), caption] }
+              : t,
+          );
+          const hasCaptionsTrack = tracks.some((t) => t.kind === "captions");
+          if (!hasCaptionsTrack) {
+            tracks.push({ kind: "captions", captions: [caption] });
+          }
+          return { timeline: { ...s.timeline, tracks } };
+        }),
       reset: () => set(sessionInitial),
     }),
     {

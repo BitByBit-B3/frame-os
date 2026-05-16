@@ -41,20 +41,34 @@ _PROVIDER_DEFAULTS: dict[str, ProviderModels] = {
 }
 
 
+async def _check(name: str) -> ProviderStatus:
+    defaults = _PROVIDER_DEFAULTS[name]
+    supports_video = name == "gemini"
+    try:
+        provider = get_provider(name)  # type: ignore[arg-type]
+    except Exception:  # noqa: BLE001
+        return ProviderStatus(
+            name=name,
+            available=False,
+            supports_video=supports_video,
+            default_models=defaults,
+        )
+    try:
+        available = bool(await provider.is_healthy())
+    except Exception:  # noqa: BLE001
+        available = False
+    return ProviderStatus(
+        name=name,
+        available=available,
+        supports_video=provider.supports_video,
+        default_models=defaults,
+    )
+
+
 @router.get("", response_model=ProvidersResponse)
 async def list_providers() -> ProvidersResponse:
-    names = ["gemini", "local"]
-    providers = [get_provider(n) for n in names]  # type: ignore[arg-type]
-    healths = await asyncio.gather(*(p.is_healthy() for p in providers))
+    statuses = await asyncio.gather(_check("gemini"), _check("local"))
     return ProvidersResponse(
         default=settings.default_llm_provider,
-        providers=[
-            ProviderStatus(
-                name=p.name,
-                available=bool(healthy),
-                supports_video=p.supports_video,
-                default_models=_PROVIDER_DEFAULTS[p.name],
-            )
-            for p, healthy in zip(providers, healths, strict=True)
-        ],
+        providers=list(statuses),
     )
