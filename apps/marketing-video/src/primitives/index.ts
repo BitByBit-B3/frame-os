@@ -26,3 +26,8 @@ export { GrainNoise } from "./GrainNoise";
 export { MouseCursor } from "./MouseCursor";
 export { WhipPan } from "./WhipPan";
 export { HoldBreath } from "./HoldBreath";
+export { SubtleSpring } from "./SubtleSpring";
+export { StaggerFade } from "./StaggerFade";
+export { WordByWord } from "./WordByWord";
+export { CharByChar } from "./CharByChar";
+export { PerspectiveCard } from "./PerspectiveCard";

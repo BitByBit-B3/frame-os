@@ -1,7 +1,6 @@
-export { HookSequence } from "./HookSequence";
-export { ProblemFlash } from "./ProblemFlash";
-export { BeatDrop } from "./BeatDrop";
+export { ColdOpen } from "./ColdOpen";
+export { HomeScreen } from "./HomeScreen";
+export { Capabilities } from "./Capabilities";
+export { PoweredBy } from "./PoweredBy";
+export { WordmarkOutro } from "./WordmarkOutro";
 export { DemoMontage } from "./DemoMontage";
-export { BeforeAfter } from "./BeforeAfter";
-export { WordmarkSmash } from "./WordmarkSmash";
-export { CTAEnd } from "./CTAEnd";
