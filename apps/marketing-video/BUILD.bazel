@@ -1,0 +1,103 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library", "js_test")
+load("@aspect_rules_ts//ts:defs.bzl", "ts_project")
+load("@aspect_bazel_lib//lib:copy_to_directory.bzl", "copy_to_directory")
+load("@npm//:defs.bzl", "npm_link_all_packages")
+load(
+    "@npm//apps/marketing-video:@remotion/cli/package_json.bzl",
+    remotion_bin = "bin",
+)
+load(
+    "@npm//apps/marketing-video:typescript/package_json.bzl",
+    typescript_bin = "bin",
+)
+
+npm_link_all_packages(name = "node_modules")
+
+# Copy SFX mp3s into public/sfx so staticFile() resolves them.
+copy_to_directory(
+    name = "public_sfx",
+    srcs = ["//packages/sfx:assets"],
+    out = "public/sfx",
+    root_paths = ["packages/sfx/assets"],
+)
+
+ts_project(
+    name = "video_lib",
+    srcs = glob(["src/**/*.ts", "src/**/*.tsx"]),
+    declaration = True,
+    tsconfig = "tsconfig.json",
+    deps = [
+        ":node_modules/@frameos/brand",
+        ":node_modules/@frameos/sfx",
+        ":node_modules/@frameos/ui-mocks",
+        ":node_modules/@remotion/cli",
+        ":node_modules/@remotion/google-fonts",
+        ":node_modules/@remotion/media",
+        ":node_modules/@types/react",
+        ":node_modules/@types/react-dom",
+        ":node_modules/react",
+        ":node_modules/react-dom",
+        ":node_modules/remotion",
+        ":node_modules/zod",
+    ],
+)
+
+filegroup(
+    name = "runtime_files",
+    srcs = [
+        ":video_lib",
+        ":public_sfx",
+        "package.json",
+        "remotion.config.ts",
+    ],
+    visibility = ["//visibility:private"],
+)
+
+remotion_bin.remotion_binary(
+    name = "studio",
+    args = ["studio", "src/index.ts"],
+    chdir = package_name(),
+    data = [":runtime_files"],
+)
+
+remotion_bin.remotion(
+    name = "render",
+    srcs = [":runtime_files"],
+    outs = ["hero.mp4"],
+    args = [
+        "render",
+        "src/index.ts",
+        "FrameOS-Hero-30s",
+        "$(execpath :hero.mp4)",
+    ],
+    chdir = package_name(),
+)
+
+[
+    remotion_bin.remotion(
+        name = "still_" + scene,
+        srcs = [":runtime_files"],
+        outs = ["still_" + scene + ".png"],
+        args = [
+            "still",
+            "src/index.ts",
+            "Scene-" + scene,
+            "$(execpath :still_" + scene + ".png)",
+        ],
+        chdir = package_name(),
+        tags = ["manual"],
+    )
+    for scene in ["pain", "trigger", "magic", "outro"]
+]
+
+typescript_bin.tsc_test(
+    name = "typecheck",
+    args = ["--noEmit", "--project", "$(location tsconfig.json)"],
+    chdir = package_name(),
+    data = [
+        ":video_lib",
+        "tsconfig.json",
+        "//:tsconfig.base.json",
+    ],
+    tags = ["typecheck"],
+)

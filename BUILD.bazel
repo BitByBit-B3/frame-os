@@ -12,3 +12,14 @@ alias(
     name = "render",
     actual = "//apps/marketing-video:render",
 )
+
+# Aggregate test target — runs all package tests + video typecheck.
+test_suite(
+    name = "all_tests",
+    tests = [
+        "//packages/brand:test",
+        "//packages/sfx:test",
+        "//packages/ui-mocks:test",
+        "//apps/marketing-video:typecheck",
+    ],
+)

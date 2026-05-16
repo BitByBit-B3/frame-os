@@ -1,0 +1,30 @@
+{
+  "name": "@frameos/marketing-video",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "studio": "remotion studio",
+    "render": "remotion render FrameOS-Hero-30s out/hero.mp4",
+    "still": "remotion still FrameOS-Hero-30s out/still.png",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@frameos/brand": "workspace:*",
+    "@frameos/sfx": "workspace:*",
+    "@frameos/ui-mocks": "workspace:*",
+    "@remotion/cli": "4.0.462",
+    "@remotion/google-fonts": "4.0.462",
+    "@remotion/media": "4.0.462",
+    "@remotion/zod-types": "4.0.462",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.462",
+    "zod": "4.3.6"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "typescript": "5.6.3"
+  }
+}
