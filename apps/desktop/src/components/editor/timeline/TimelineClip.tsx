@@ -41,6 +41,7 @@ interface TimelineClipProps {
   clipOut?: number;
   sourceDuration?: number;
   onTrim?: (newIn: number, newOut: number) => void;
+  onContextMenuRequest?: (x: number, y: number) => void;
 }
 
 export function TimelineClip({
@@ -69,6 +70,7 @@ export function TimelineClip({
   clipOut,
   sourceDuration,
   onTrim,
+  onContextMenuRequest,
 }: TimelineClipProps) {
   const isCaption = kind === "captions";
   const isAudio = kind === "audio" || kind === "music";
@@ -220,6 +222,12 @@ export function TimelineClip({
       onPointerMove={handlePointerMove}
       onPointerUp={handlePointerUp}
       onPointerCancel={handlePointerUp}
+      onContextMenu={(e) => {
+        if (!onContextMenuRequest) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onContextMenuRequest(e.clientX, e.clientY);
+      }}
       className="absolute overflow-hidden rounded-[1px] text-left"
       style={{
         left,

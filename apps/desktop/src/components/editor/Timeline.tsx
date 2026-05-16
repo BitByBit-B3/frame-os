@@ -47,6 +47,10 @@ export function Timeline() {
   const updateClipStart = useEditorStore((s) => s.updateClipStart);
   const addTrack = useEditorStore((s) => s.addTrack);
   const trimClip = useEditorStore((s) => s.trimClip);
+  const addClip = useEditorStore((s) => s.addClip);
+  const [ctxMenu, setCtxMenu] = useState<
+    { x: number; y: number; clipId: string } | null
+  >(null);
 
   const [zoom, setZoom] = useState(1);
   const [viewport, setViewport] = useState<readonly [number, number]>([0, 1]);
@@ -109,6 +113,43 @@ export function Timeline() {
     },
     [tool, splitClipAtPlayhead, rippleDeleteClip, selectClip, addToSelection],
   );
+
+  const handleDropAsset = useCallback(
+    (assetId: string, startSec: number) => {
+      const assets = useEditorStore.getState().assets;
+      const asset = assets.find((a) => a.id === assetId);
+      if (!asset) return;
+      const dur = asset.durationSeconds ?? 5;
+      addClip({
+        id: `c-${Date.now()}`,
+        source: assetId,
+        in: 0,
+        out: dur,
+        start: Math.max(0, startSec),
+        transform: { crop: "16:9", zoom: 1, track_face: false },
+      });
+    },
+    [addClip],
+  );
+
+  const handleClipContextMenu = useCallback(
+    (clipId: string, x: number, y: number) => {
+      selectClip(clipId);
+      setCtxMenu({ clipId, x, y });
+    },
+    [selectClip],
+  );
+
+  useEffect(() => {
+    if (!ctxMenu) return;
+    const close = () => setCtxMenu(null);
+    window.addEventListener("mousedown", close);
+    window.addEventListener("scroll", close, true);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("scroll", close, true);
+    };
+  }, [ctxMenu]);
 
   const total = timeline?.duration ?? 0;
   const tracks: Track[] = timeline?.tracks ?? [];
@@ -309,6 +350,8 @@ export function Timeline() {
             onSelect={handleClipClick}
             onMoveClip={updateClipStart}
             onTrimClip={trimClip}
+            onDropAsset={row.kind === "video" && row.primary ? handleDropAsset : undefined}
+            onContextMenuClip={handleClipContextMenu}
             snap={snap}
             snapTargets={snapTargets}
           />
@@ -338,6 +381,64 @@ export function Timeline() {
           clips={videoClips}
         />
       )}
+
+      {ctxMenu && (
+        <ClipContextMenu
+          x={ctxMenu.x}
+          y={ctxMenu.y}
+          clipId={ctxMenu.clipId}
+          onClose={() => setCtxMenu(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+interface ClipContextMenuProps {
+  x: number;
+  y: number;
+  clipId: string;
+  onClose: () => void;
+}
+
+function ClipContextMenu({ x, y, clipId, onClose }: ClipContextMenuProps) {
+  const dispatch = (action: string) => {
+    window.dispatchEvent(
+      new CustomEvent("frameos:clip-action", { detail: { action, clipId } }),
+    );
+    onClose();
+  };
+  const items: { label: string; action: string; shortcut?: string }[] = [
+    { label: "Cut", action: "cut", shortcut: "Cmd+X" },
+    { label: "Copy", action: "copy", shortcut: "Cmd+C" },
+    { label: "Paste", action: "paste", shortcut: "Cmd+V" },
+    { label: "Duplicate", action: "duplicate", shortcut: "Cmd+D" },
+    { label: "Split at playhead", action: "split", shortcut: "Cmd+K" },
+    { label: "Delete", action: "delete", shortcut: "Del" },
+    { label: "Ripple delete", action: "ripple", shortcut: "Shift+Del" },
+  ];
+  return (
+    <div
+      className="fixed z-[60] flex w-44 flex-col rounded-sm border border-hairline bg-panel-2 py-1 shadow-lg"
+      style={{ left: x, top: y }}
+      onMouseDown={(e) => e.stopPropagation()}
+      role="menu"
+    >
+      {items.map((it) => (
+        <button
+          key={it.action}
+          type="button"
+          onClick={() => dispatch(it.action)}
+          className="flex items-center justify-between px-2.5 py-1 text-left text-[11px] text-fg-default transition-colors hover:bg-panel-3 hover:text-fg-strong"
+        >
+          <span>{it.label}</span>
+          {it.shortcut && (
+            <span className="font-mono text-[9.5px] text-fg-subtle">
+              {it.shortcut}
+            </span>
+          )}
+        </button>
+      ))}
     </div>
   );
 }

@@ -448,6 +448,24 @@ function AssetTile({ asset, idx }: { asset: GeneratedDisplayAsset; idx: number }
 }
 
 function AssetRow({ asset }: { asset: GeneratedDisplayAsset }) {
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+
+  function togglePreview() {
+    if (!asset.signedUrl) return;
+    if (!audioRef.current) {
+      audioRef.current = new Audio(asset.signedUrl);
+      audioRef.current.addEventListener("ended", () => setPlaying(false));
+    }
+    if (playing) {
+      audioRef.current.pause();
+      setPlaying(false);
+    } else {
+      void audioRef.current.play();
+      setPlaying(true);
+    }
+  }
+
   return (
     <div className="flex items-center gap-1.5 bg-panel-2 p-1 text-[10.5px]">
       <div
@@ -462,6 +480,8 @@ function AssetRow({ asset }: { asset: GeneratedDisplayAsset }) {
       </div>
       <button
         type="button"
+        onClick={togglePreview}
+        title={playing ? "Pause preview" : "Play preview"}
         className="grid size-5 place-items-center rounded-sm text-fg-muted hover:bg-panel-3 hover:text-fg-default"
       >
         <Play className="size-2.5" />
@@ -471,17 +491,35 @@ function AssetRow({ asset }: { asset: GeneratedDisplayAsset }) {
 }
 
 function EmptyStock() {
+  const [query, setQuery] = useState("");
+  const [notice, setNotice] = useState<string | null>(null);
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const trimmed = query.trim();
+    if (!trimmed) return;
+    setNotice(`Stock search is coming soon. Saved query: "${trimmed}"`);
+  }
+
   return (
     <div className="px-3.5 py-6 text-center">
       <Globe className="mx-auto size-7 text-fg-faint" />
       <div className="mt-2 text-[11px] text-fg-muted">Search Pexels stock footage</div>
-      <div className="mt-2.5 flex h-7 items-center gap-1.5 rounded-sm border border-hairline bg-input px-2">
+      <form
+        onSubmit={handleSubmit}
+        className="mt-2.5 flex h-7 items-center gap-1.5 rounded-sm border border-hairline bg-input px-2 focus-within:border-accent"
+      >
         <Search className="size-3 text-fg-muted" />
         <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
           placeholder="e.g. cinematic city"
           className="h-5 w-full bg-transparent text-[10.5px] outline-none placeholder:text-fg-faint"
         />
-      </div>
+      </form>
+      {notice && (
+        <div className="mt-2 text-[10px] text-fg-subtle">{notice}</div>
+      )}
     </div>
   );
 }

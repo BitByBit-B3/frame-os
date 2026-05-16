@@ -54,7 +54,15 @@ export function NoSelectionInspector() {
   const setTimeline = useEditorStore((s) => s.setTimeline);
   const isAutoEditing = useEditorStore((s) => s.isAutoEditing);
   const setAutoEditing = useEditorStore((s) => s.setAutoEditing);
+  const updateProject = useEditorStore((s) => s.updateProject);
   const [autoEditError, setAutoEditError] = useState<string | null>(null);
+
+  const aspect = project?.targetAspect ?? "16:9";
+
+  function setAspect(next: string) {
+    if (!project) return;
+    updateProject(project.id, { targetAspect: next });
+  }
 
   async function runAutoEdit() {
     if (!activeAssetId || isAutoEditing) return;
@@ -140,16 +148,26 @@ export function NoSelectionInspector() {
       </Section>
 
       <Section title="Variants">
-        <Row label="Horizontal">
-          <span className="inline-flex h-4 items-center rounded-xs bg-accent-soft px-1.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.02em] text-accent">
-            active
-          </span>
+        <Row label="Horizontal 16:9">
+          <Switch
+            on={aspect === "16:9"}
+            size="sm"
+            onChange={(next) => next && setAspect("16:9")}
+          />
         </Row>
         <Row label="Vertical 9:16">
-          <Switch on size="sm" />
+          <Switch
+            on={aspect === "9:16"}
+            size="sm"
+            onChange={(next) => next && setAspect("9:16")}
+          />
         </Row>
         <Row label="Square 1:1">
-          <Switch on={false} size="sm" />
+          <Switch
+            on={aspect === "1:1"}
+            size="sm"
+            onChange={(next) => next && setAspect("1:1")}
+          />
         </Row>
       </Section>
 

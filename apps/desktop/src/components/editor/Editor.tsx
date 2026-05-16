@@ -335,7 +335,75 @@ export function Editor() {
       }
     };
     window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    const onClipAction = (e: Event) => {
+      const ce = e as CustomEvent<{ action: string; clipId: string }>;
+      const action = ce.detail?.action;
+      const clipId = ce.detail?.clipId;
+      if (!action || !clipId) return;
+      const s = useEditorStore.getState();
+      const findClip = (id: string): Clip | null => {
+        for (const t of s.timeline?.tracks ?? []) {
+          for (const c of t.clips ?? []) {
+            if (c.id === id) return c;
+          }
+        }
+        return null;
+      };
+      if (action === "copy") {
+        const c = findClip(clipId);
+        if (c) clipClipboard.clips = [{ ...c }];
+        return;
+      }
+      if (action === "cut") {
+        const c = findClip(clipId);
+        if (c) {
+          clipClipboard.clips = [{ ...c }];
+          s.deleteClip(clipId);
+        }
+        return;
+      }
+      if (action === "paste") {
+        if (clipClipboard.clips.length === 0) return;
+        const sorted = [...clipClipboard.clips].sort((a, b) => a.start - b.start);
+        const baseStart = sorted[0]?.start ?? 0;
+        const newIds: string[] = [];
+        const stamp = Date.now();
+        sorted.forEach((c, i) => {
+          const offset = c.start - baseStart;
+          const newId = `c-${stamp}-${i}`;
+          newIds.push(newId);
+          s.addClip({ ...c, id: newId, start: s.playhead + offset });
+        });
+        s.selectClips(newIds);
+        return;
+      }
+      if (action === "duplicate") {
+        const c = findClip(clipId);
+        if (!c) return;
+        const dur = c.out - c.in;
+        const newId = `c-${Date.now()}`;
+        s.addClip({ ...c, id: newId, start: c.start + dur });
+        s.selectClips([newId]);
+        return;
+      }
+      if (action === "delete") {
+        s.deleteClip(clipId);
+        return;
+      }
+      if (action === "ripple") {
+        s.rippleDeleteClip(clipId);
+        return;
+      }
+      if (action === "split") {
+        s.splitClipAtPlayhead(clipId);
+        return;
+      }
+    };
+    window.addEventListener("frameos:clip-action", onClipAction);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("frameos:clip-action", onClipAction);
+    };
   }, []);
 
   async function onExport(): Promise<void> {

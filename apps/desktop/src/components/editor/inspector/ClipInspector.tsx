@@ -74,6 +74,9 @@ export function ClipInspector({ clip }: ClipInspectorProps) {
   const transitionIn = clip.transition_in ?? "cut";
   const transitionOut = clip.transition_out ?? "cut";
   const [vals, setVals] = useState<TransformState>(() => transformStateForClip(clip));
+  const [reverse, setReverse] = useState(false);
+  const [maintainPitch, setMaintainPitch] = useState(true);
+  const [muted, setMuted] = useState(false);
 
   useEffect(() => {
     setVals(transformStateForClip(clip));
@@ -292,10 +295,10 @@ export function ClipInspector({ clip }: ClipInspectorProps) {
           unit="%"
         />
         <Row label="Reverse">
-          <Switch on={false} size="sm" />
+          <Switch on={reverse} size="sm" onChange={setReverse} />
         </Row>
         <Row label="Maintain pitch">
-          <Switch on size="sm" />
+          <Switch on={maintainPitch} size="sm" onChange={setMaintainPitch} />
         </Row>
       </Section>
 
@@ -308,10 +311,21 @@ export function ClipInspector({ clip }: ClipInspectorProps) {
           unit="%"
         />
         <Row label="Mute">
-          <Switch on={false} size="sm" />
+          <Switch
+            on={muted}
+            size="sm"
+            onChange={(next) => {
+              setMuted(next);
+              updateClipProperties(clip.id, { volume: next ? 0 : 1 });
+            }}
+          />
         </Row>
         <button
           type="button"
+          onClick={() => {
+            updateClipProperties(clip.id, { volume: 0 });
+            setMuted(true);
+          }}
           className="mt-1 inline-flex h-[18px] items-center rounded-sm px-[5px] text-left text-[10px] text-fg-muted hover:bg-panel-2 hover:text-fg-default"
         >
           Detach audio
@@ -324,6 +338,11 @@ export function ClipInspector({ clip }: ClipInspectorProps) {
         </div>
         <button
           type="button"
+          onClick={() =>
+            window.dispatchEvent(
+              new CustomEvent("frameos:open-effects", { detail: { clipId: clip.id } }),
+            )
+          }
           className="mt-1 flex h-[18px] w-full items-center justify-center gap-1 rounded-sm bg-panel-2 px-[5px] text-[10px] text-fg-default hover:bg-panel-3 hover:text-fg-strong"
         >
           <Plus className="size-2.5" />

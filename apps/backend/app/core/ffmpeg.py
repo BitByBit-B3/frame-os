@@ -19,6 +19,14 @@ def probe_duration(path: str) -> float:
     return float(info.get("format", {}).get("duration", 0.0))
 
 
+def probe_has_audio(path: str) -> bool:
+    try:
+        info = ffmpeg.probe(path)
+    except Exception:  # noqa: BLE001
+        return False
+    return any(s.get("codec_type") == "audio" for s in info.get("streams", []))
+
+
 async def async_probe_duration(path: str) -> float:
     return await asyncio.to_thread(probe_duration, path)
 
@@ -228,20 +236,38 @@ def _render_clip_part(
     if abs(volume - 1.0) > 1e-3:
         af_parts.append(f"volume={volume:.4f}")
 
-    args: list[str] = [
-        "ffmpeg",
-        "-y",
+    has_audio = probe_has_audio(source_path)
+
+    vchain = ",".join(vf_parts)
+    achain = ",".join(af_parts) if af_parts else "anull"
+
+    args: list[str] = ["ffmpeg", "-y"]
+    if not has_audio:
+        args += ["-f", "lavfi", "-i", "anullsrc=channel_layout=stereo:sample_rate=44100"]
+    args += [
         "-ss",
         f"{spec.in_seconds:.6f}",
         "-to",
         f"{spec.out_seconds:.6f}",
         "-i",
         source_path,
-        "-vf",
-        ",".join(vf_parts),
     ]
-    if af_parts:
-        args += ["-af", ",".join(af_parts)]
+
+    if has_audio:
+        filter_complex = f"[0:v]{vchain}[v];[0:a]{achain}[a]"
+    else:
+        filter_complex = f"[1:v]{vchain}[v];[0:a]{achain}[a]"
+
+    args += [
+        "-filter_complex",
+        filter_complex,
+        "-map",
+        "[v]",
+        "-map",
+        "[a]",
+    ]
+    if not has_audio:
+        args += ["-shortest"]
 
     args += [
         "-c:v",

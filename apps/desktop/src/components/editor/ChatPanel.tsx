@@ -79,6 +79,30 @@ export function ChatPanel() {
   const clearPinned = useEditorStore((s) => s.clearPinned);
   const playhead = useEditorStore((s) => s.playhead);
   const provider = useEditorStore((s) => s.provider);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  function onAttachClick() {
+    fileInputRef.current?.click();
+  }
+
+  function onAttachChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    pinRef({
+      id: crypto.randomUUID(),
+      kind: "frame",
+      label: file.name,
+      range: `${(file.size / 1024).toFixed(0)} KB`,
+    });
+    e.target.value = "";
+  }
+
+  function onVoiceClick() {
+    if (typeof window === "undefined") return;
+    window.alert(
+      "Voice input is on the roadmap. For now, type your prompt or pin a clip.",
+    );
+  }
 
   function pinPlayhead() {
     pinRef({
@@ -576,10 +600,16 @@ export function ChatPanel() {
             >
               <Sparkles className="size-3" />
             </ComposerTBtn>
-            <ComposerTBtn title="Attach file">
+            <ComposerTBtn title="Attach file" onClick={onAttachClick}>
               <Paperclip className="size-3" />
             </ComposerTBtn>
-            <ComposerTBtn title="Voice">
+            <input
+              ref={fileInputRef}
+              type="file"
+              className="hidden"
+              onChange={onAttachChange}
+            />
+            <ComposerTBtn title="Voice input" onClick={onVoiceClick}>
               <Mic className="size-3" />
             </ComposerTBtn>
             <ComposerTBtn title="Reference playhead" onClick={pinPlayhead}>

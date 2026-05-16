@@ -47,6 +47,7 @@ interface TimelineTrackProps {
   onTrimClip?: (id: string, newIn: number, newOut: number) => void;
   onMoveCaption?: (captionIndex: number, newStart: number, newEnd: number) => void;
   onDropAsset?: (assetId: string, startSec: number) => void;
+  onContextMenuClip?: (clipId: string, x: number, y: number) => void;
   snap?: boolean;
   snapTargets?: readonly number[];
 }
@@ -66,6 +67,8 @@ export function TimelineTrack({
   onSelect,
   onMoveClip,
   onTrimClip,
+  onDropAsset,
+  onContextMenuClip,
   snap,
   snapTargets,
 }: TimelineTrackProps) {
@@ -94,6 +97,24 @@ export function TimelineTrack({
         className="relative flex-1 border-l border-hairline"
         style={{
           background: primary ? "#13131a" : "var(--bg-timeline)",
+        }}
+        onDragOver={(e) => {
+          if (!onDropAsset || !isVideoTrack) return;
+          if (Array.from(e.dataTransfer.types).includes("text/asset-id")) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "copy";
+          }
+        }}
+        onDrop={(e) => {
+          if (!onDropAsset || !isVideoTrack) return;
+          const assetId = e.dataTransfer.getData("text/asset-id");
+          if (!assetId) return;
+          e.preventDefault();
+          const rect = e.currentTarget.getBoundingClientRect();
+          if (rect.width <= 0 || total <= 0) return;
+          const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+          const startSec = (viewport[0] + ratio * span) * total;
+          onDropAsset(assetId, Math.max(0, startSec));
         }}
       >
         <div
@@ -154,6 +175,11 @@ export function TimelineTrack({
               onTrim={
                 trimmable && onTrimClip
                   ? (i, o) => onTrimClip(item.id, i, o)
+                  : undefined
+              }
+              onContextMenuRequest={
+                onContextMenuClip && !item.placeholder
+                  ? (x, y) => onContextMenuClip(item.id, x, y)
                   : undefined
               }
             />
