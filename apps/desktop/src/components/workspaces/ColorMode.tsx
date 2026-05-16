@@ -89,6 +89,9 @@ export function ColorMode() {
   const updateClipColor = useEditorStore((s) => s.updateClipColor);
   const applyLutToAllClips = useEditorStore((s) => s.applyLutToAllClips);
   const applyLutToClip = useEditorStore((s) => s.applyLutToClip);
+  const assets = useEditorStore((s) => s.assets);
+  const activeAssetId = useEditorStore((s) => s.activeAssetId);
+  const playhead = useEditorStore((s) => s.playhead);
 
   const selectedClip = useMemo(() => {
     if (!selectedClipId || !timeline) return null;
@@ -139,6 +142,35 @@ export function ColorMode() {
   );
 
   const previewFilter = colorToCssFilter(activeColor) || "none";
+
+  const previewAssetId =
+    selectedClip?.source ?? activeAssetId ?? assets[0]?.id ?? null;
+  const previewAsset = assets.find((a) => a.id === previewAssetId) ?? null;
+  const previewUrl = previewAsset?.signedUrl ?? "";
+
+  const previewSeek = useMemo(() => {
+    if (!selectedClip) return 0;
+    if (playhead >= selectedClip.start && playhead < selectedClip.start + (selectedClip.out - selectedClip.in)) {
+      return selectedClip.in + (playhead - selectedClip.start);
+    }
+    return selectedClip.in;
+  }, [selectedClip, playhead]);
+
+  const beforeVideoRef = useRef<HTMLVideoElement | null>(null);
+  const afterVideoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    for (const v of [beforeVideoRef.current, afterVideoRef.current]) {
+      if (!v) continue;
+      if (Math.abs(v.currentTime - previewSeek) > 0.2) {
+        try {
+          v.currentTime = previewSeek;
+        } catch {
+          // ignore
+        }
+      }
+    }
+  }, [previewSeek, previewUrl]);
 
   return (
     <div className="grid h-full min-h-0 grid-cols-[220px_1fr] grid-rows-[1fr_200px] gap-px bg-hairline">
@@ -236,27 +268,59 @@ export function ColorMode() {
             </div>
           ) : (
             <div className="relative mx-auto h-full max-h-full" style={{ aspectRatio: "16 / 9" }}>
-              <div
-                className="absolute inset-0"
-                style={{ filter: "saturate(0.5) brightness(0.8)" }}
-              >
-                <ClipThumb palette={previewPalette} style={{ width: "100%", height: "100%" }} />
-              </div>
-              <div className="absolute inset-y-0 right-0 left-1/2 overflow-hidden">
-                <div
-                  style={{
-                    width: "200%",
-                    height: "100%",
-                    marginLeft: "-100%",
-                    filter: previewFilter,
-                  }}
-                >
-                  <ClipThumb
-                    palette={previewPalette}
-                    style={{ width: "100%", height: "100%" }}
+              {previewUrl ? (
+                <>
+                  <video
+                    ref={beforeVideoRef}
+                    src={previewUrl}
+                    muted
+                    playsInline
+                    preload="auto"
+                    className="absolute inset-0 size-full bg-black object-contain"
                   />
-                </div>
-              </div>
+                  <div className="absolute inset-y-0 left-1/2 right-0 overflow-hidden">
+                    <video
+                      ref={afterVideoRef}
+                      src={previewUrl}
+                      muted
+                      playsInline
+                      preload="auto"
+                      className="absolute inset-y-0 bg-black object-contain"
+                      style={{
+                        width: "200%",
+                        height: "100%",
+                        right: 0,
+                        left: "-100%",
+                        filter: previewFilter,
+                      }}
+                    />
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div
+                    className="absolute inset-0"
+                    style={{ filter: "saturate(0.5) brightness(0.8)" }}
+                  >
+                    <ClipThumb palette={previewPalette} style={{ width: "100%", height: "100%" }} />
+                  </div>
+                  <div className="absolute inset-y-0 right-0 left-1/2 overflow-hidden">
+                    <div
+                      style={{
+                        width: "200%",
+                        height: "100%",
+                        marginLeft: "-100%",
+                        filter: previewFilter,
+                      }}
+                    >
+                      <ClipThumb
+                        palette={previewPalette}
+                        style={{ width: "100%", height: "100%" }}
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
               <div className="absolute inset-y-0 left-1/2 w-px bg-white">
                 <div
                   className="absolute -left-2.5 top-1/2 size-5 -translate-y-1/2 rounded-full bg-white"
