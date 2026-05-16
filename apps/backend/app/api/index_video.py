@@ -19,6 +19,7 @@ router = APIRouter(prefix="/index", tags=["index"])
 class IndexRequest(BaseModel):
     asset_id: str
     frame_interval_seconds: float = 5.0
+    include_frames: bool = False
 
 
 class IndexedItem(BaseModel):
@@ -72,11 +73,6 @@ async def index_asset(request: IndexRequest) -> IndexResponse:
     qdrant = get_qdrant()
     await ensure_collection(qdrant)
 
-    frame_pairs = await frames.async_extract_frames(
-        source_path, interval_seconds=request.frame_interval_seconds
-    )
-    log.info("frameos.index.frames_extracted", count=len(frame_pairs))
-
     transcription = await whisper.transcribe(source_path)
     segments = _segment_transcript(transcription.words)
     log.info(
@@ -88,33 +84,38 @@ async def index_asset(request: IndexRequest) -> IndexResponse:
     points: list[PointStruct] = []
     sample: list[IndexedItem] = []
 
-    for timestamp, frame_path in frame_pairs:
-        try:
-            description = await embeddings.describe_frame(frame_path)
-        except Exception as exc:  # noqa: BLE001
-            log.warning("frameos.index.describe_failed", t=timestamp, error=str(exc))
-            continue
-        try:
-            vector = await embeddings.embed_text(description)
-        except Exception as exc:  # noqa: BLE001
-            log.warning("frameos.index.embed_failed", t=timestamp, error=str(exc))
-            continue
-        if not vector:
-            continue
-        points.append(
-            PointStruct(
-                id=str(uuid.uuid4()),
-                vector=vector,
-                payload={
-                    "asset_id": request.asset_id,
-                    "timestamp": float(timestamp),
-                    "kind": "frame",
-                    "text": description,
-                },
-            )
+    if request.include_frames:
+        frame_pairs = await frames.async_extract_frames(
+            source_path, interval_seconds=request.frame_interval_seconds
         )
-        if len(sample) < 5:
-            sample.append(IndexedItem(kind="frame", timestamp=timestamp, text=description))
+        log.info("frameos.index.frames_extracted", count=len(frame_pairs))
+        for timestamp, frame_path in frame_pairs:
+            try:
+                description = await embeddings.describe_frame(frame_path)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("frameos.index.describe_failed", t=timestamp, error=str(exc))
+                continue
+            try:
+                vector = await embeddings.embed_text(description)
+            except Exception as exc:  # noqa: BLE001
+                log.warning("frameos.index.embed_failed", t=timestamp, error=str(exc))
+                continue
+            if not vector:
+                continue
+            points.append(
+                PointStruct(
+                    id=str(uuid.uuid4()),
+                    vector=vector,
+                    payload={
+                        "asset_id": request.asset_id,
+                        "timestamp": float(timestamp),
+                        "kind": "frame",
+                        "text": description,
+                    },
+                )
+            )
+            if len(sample) < 5:
+                sample.append(IndexedItem(kind="frame", timestamp=timestamp, text=description))
 
     for start, end, text in segments:
         try:

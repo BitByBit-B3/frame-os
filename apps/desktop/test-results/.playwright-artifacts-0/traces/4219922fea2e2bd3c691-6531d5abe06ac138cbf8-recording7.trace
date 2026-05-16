@@ -1,0 +1,25 @@
+{"version":8,"type":"context-options","origin":"library","browserName":"","playwrightVersion":"1.60.0","options":{},"platform":"darwin","wallTime":1778936065669,"monotonicTime":6653.925,"sdkLanguage":"javascript","contextId":"request-context@69e001114f8e973a607b1e7167ede245","title":"smoke.spec.ts:79 › backend endpoints › /auto-edit returns timeline with video clips + captions"}
+{"type":"before","callId":"call@110","startTime":6654.695,"class":"APIRequestContext","method":"fetch","params":{"url":"http://localhost:30080/assets","method":"GET","timeout":0},"stepId":"pw:api@28"}
+{"type":"log","callId":"call@110","time":6655.02,"message":"→ GET http://localhost:30080/assets"}
+{"type":"log","callId":"call@110","time":6655.025,"message":"  user-agent: Playwright/1.60.0 (arm64; macOS 26.4) node/22.22"}
+{"type":"log","callId":"call@110","time":6655.027,"message":"  accept: */*"}
+{"type":"log","callId":"call@110","time":6655.029,"message":"  accept-encoding: gzip,deflate,br"}
+{"type":"log","callId":"call@110","time":6830.008,"message":"← 200 OK"}
+{"type":"log","callId":"call@110","time":6830.02,"message":"  date: Sat, 16 May 2026 12:54:25 GMT"}
+{"type":"log","callId":"call@110","time":6830.022,"message":"  server: uvicorn"}
+{"type":"log","callId":"call@110","time":6830.025,"message":"  content-length: 1676"}
+{"type":"log","callId":"call@110","time":6830.027,"message":"  content-type: application/json"}
+{"type":"after","callId":"call@110","endTime":6830.112,"result":{"response":{"url":"http://localhost:30080/assets","status":200,"statusText":"OK","headers":[{"name":"date","value":"Sat, 16 May 2026 12:54:25 GMT"},{"name":"server","value":"uvicorn"},{"name":"content-length","value":"1676"},{"name":"content-type","value":"application/json"}],"body":"<Buffer>","fetchUid":"85eefc35768b09597811c79aa5167832"}}}
+{"type":"before","callId":"call@113","startTime":6831.635,"class":"APIRequestContext","method":"fetch","params":{"url":"http://localhost:30080/auto-edit","method":"POST","jsonData":"{\"asset_id\":\"1558fe7e-d331-4e0e-ace1-2244bfc92f8e\",\"goal\":\"make a 15s short\"}","timeout":0},"stepId":"pw:api@30"}
+{"type":"log","callId":"call@113","time":6832.104,"message":"→ POST http://localhost:30080/auto-edit"}
+{"type":"log","callId":"call@113","time":6832.109,"message":"  user-agent: Playwright/1.60.0 (arm64; macOS 26.4) node/22.22"}
+{"type":"log","callId":"call@113","time":6832.111,"message":"  accept: */*"}
+{"type":"log","callId":"call@113","time":6832.113,"message":"  accept-encoding: gzip,deflate,br"}
+{"type":"log","callId":"call@113","time":6832.115,"message":"  content-type: application/json"}
+{"type":"log","callId":"call@113","time":6832.116,"message":"  content-length: 77"}
+{"type":"log","callId":"call@113","time":7943.852,"message":"← 200 OK"}
+{"type":"log","callId":"call@113","time":7943.876,"message":"  date: Sat, 16 May 2026 12:54:25 GMT"}
+{"type":"log","callId":"call@113","time":7943.88,"message":"  server: uvicorn"}
+{"type":"log","callId":"call@113","time":7943.884,"message":"  content-length: 2852"}
+{"type":"log","callId":"call@113","time":7943.887,"message":"  content-type: application/json"}
+{"type":"after","callId":"call@113","endTime":7944.046,"result":{"response":{"url":"http://localhost:30080/auto-edit","status":200,"statusText":"OK","headers":[{"name":"date","value":"Sat, 16 May 2026 12:54:25 GMT"},{"name":"server","value":"uvicorn"},{"name":"content-length","value":"2852"},{"name":"content-type","value":"application/json"}],"body":"<Buffer>","fetchUid":"d2f470b75da6b29136e351352e43dffc"}}}

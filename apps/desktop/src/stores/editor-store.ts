@@ -10,6 +10,8 @@ export interface Project {
   createdAt: number;
 }
 
+export type PipelineState = "idle" | "running" | "ok" | "failed";
+
 export interface Asset {
   id: string;
   filename: string;
@@ -18,7 +20,14 @@ export interface Asset {
   geminiFileName: string | null;
   durationSeconds: number | null;
   contentType: string;
-  status: "uploading" | "ready" | "failed";
+  status: "uploading" | "processing" | "ready" | "failed";
+  pipeline: {
+    upload: PipelineState;
+    transcript: PipelineState;
+    frames: PipelineState;
+    timeline: PipelineState;
+  };
+  cachedTimeline?: Timeline | null;
 }
 
 interface EditorStore {

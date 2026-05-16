@@ -1,0 +1,14 @@
+{"version":8,"type":"context-options","origin":"library","browserName":"","playwrightVersion":"1.60.0","options":{},"platform":"darwin","wallTime":1778936064959,"monotonicTime":5943.919,"sdkLanguage":"javascript","contextId":"request-context@f9cf7dbfe09886579e37d9e21924fcb3","title":"smoke.spec.ts:63 › backend endpoints › /assets upload via multipart returns signed url + asset_id"}
+{"type":"before","callId":"call@100","startTime":5946.051,"class":"APIRequestContext","method":"fetch","params":{"url":"http://localhost:30080/assets","method":"POST","multipartData":[{"name":"file","file":{"name":"sample.mp4","mimeType":"video/mp4","buffer":"<Buffer>"}}],"timeout":0},"stepId":"pw:api@28"}
+{"type":"log","callId":"call@100","time":5947.471,"message":"→ POST http://localhost:30080/assets"}
+{"type":"log","callId":"call@100","time":5947.478,"message":"  user-agent: Playwright/1.60.0 (arm64; macOS 26.4) node/22.22"}
+{"type":"log","callId":"call@100","time":5947.48,"message":"  accept: */*"}
+{"type":"log","callId":"call@100","time":5947.482,"message":"  accept-encoding: gzip,deflate,br"}
+{"type":"log","callId":"call@100","time":5947.484,"message":"  content-type: multipart/form-data; boundary=----WebKitFormBoundaryBZUnWrajA8BPSGjA"}
+{"type":"log","callId":"call@100","time":5947.486,"message":"  content-length: 969384"}
+{"type":"log","callId":"call@100","time":6644.332,"message":"← 201 Created"}
+{"type":"log","callId":"call@100","time":6644.343,"message":"  date: Sat, 16 May 2026 12:54:23 GMT"}
+{"type":"log","callId":"call@100","time":6644.346,"message":"  server: uvicorn"}
+{"type":"log","callId":"call@100","time":6644.349,"message":"  content-length: 408"}
+{"type":"log","callId":"call@100","time":6644.351,"message":"  content-type: application/json"}
+{"type":"after","callId":"call@100","endTime":6644.431,"result":{"response":{"url":"http://localhost:30080/assets","status":201,"statusText":"Created","headers":[{"name":"date","value":"Sat, 16 May 2026 12:54:23 GMT"},{"name":"server","value":"uvicorn"},{"name":"content-length","value":"408"},{"name":"content-type","value":"application/json"}],"body":"<Buffer>","fetchUid":"d97fd394c14a842c94e574b2a024ee62"}}}

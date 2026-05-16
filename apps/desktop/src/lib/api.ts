@@ -248,10 +248,17 @@ export const apiClient = {
     postJSON("/auto-edit", { asset_id: assetId, goal }, AutoEditResponseSchema),
   exportTimeline: (assetId: string, timeline: unknown) =>
     postJSON("/export", { asset_id: assetId, timeline }, ExportResponseSchema),
-  indexAsset: (assetId: string, frameIntervalSeconds = 5.0) =>
+  indexAsset: (
+    assetId: string,
+    options: { frameIntervalSeconds?: number; includeFrames?: boolean } = {},
+  ) =>
     postJSON(
       "/index",
-      { asset_id: assetId, frame_interval_seconds: frameIntervalSeconds },
+      {
+        asset_id: assetId,
+        frame_interval_seconds: options.frameIntervalSeconds ?? 5.0,
+        include_frames: options.includeFrames ?? false,
+      },
       IndexResponseSchema,
     ),
   search: (query: string, assetId?: string | null, limit = 10) =>
