@@ -37,6 +37,13 @@ CREATE TABLE IF NOT EXISTS assets (
 );
 
 CREATE INDEX IF NOT EXISTS idx_assets_project_id ON assets(project_id);
+
+CREATE TABLE IF NOT EXISTS project_timelines (
+  project_id TEXT PRIMARY KEY,
+  timeline_json TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+);
 """
 
 

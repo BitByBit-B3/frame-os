@@ -1,10 +1,13 @@
 import asyncio
 from dataclasses import dataclass
 
+import av
+import structlog
 from faster_whisper import WhisperModel
 
 from app.core.settings import settings
 
+log = structlog.get_logger()
 _model: WhisperModel | None = None
 
 
@@ -33,7 +36,29 @@ class TranscriptionResult:
     duration: float
 
 
+def _has_audio_stream(path: str) -> bool:
+    try:
+        with av.open(path) as container:
+            return any(s.type == "audio" for s in container.streams)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("frameos.whisper.probe_failed", path=path, error=str(exc))
+        return False
+
+
+def _probe_duration(path: str) -> float:
+    try:
+        with av.open(path) as container:
+            if container.duration is not None:
+                return float(container.duration) / 1_000_000.0
+    except Exception:  # noqa: BLE001
+        pass
+    return 0.0
+
+
 def _transcribe_sync(path: str) -> TranscriptionResult:
+    if not _has_audio_stream(path):
+        log.info("frameos.whisper.no_audio_stream", path=path)
+        return TranscriptionResult(words=[], language="", duration=_probe_duration(path))
     model = _get_model()
     segments_iter, info = model.transcribe(
         path,
@@ -53,4 +78,8 @@ def _transcribe_sync(path: str) -> TranscriptionResult:
 
 
 async def transcribe(path: str) -> TranscriptionResult:
-    return await asyncio.to_thread(_transcribe_sync, path)
+    try:
+        return await asyncio.to_thread(_transcribe_sync, path)
+    except Exception as exc:  # noqa: BLE001
+        log.warning("frameos.whisper.transcribe_failed", path=path, error=str(exc))
+        return TranscriptionResult(words=[], language="", duration=_probe_duration(path))

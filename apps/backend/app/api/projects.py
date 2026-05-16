@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import UTC, datetime
+from typing import Any
 
 import structlog
 from fastapi import APIRouter, HTTPException
@@ -225,3 +227,44 @@ async def list_project_assets(project_id: str) -> list[AssetSummary]:
             )
         )
     return summaries
+
+
+class TimelineEnvelope(BaseModel):
+    timeline: dict[str, Any]
+
+
+@router.get("/{project_id}/timeline")
+async def get_project_timeline(project_id: str) -> TimelineEnvelope:
+    row = await _load_project_row(project_id)
+    if row is None:
+        raise HTTPException(404, f"project {project_id} not found")
+    saved = await db.fetch_one(
+        "SELECT timeline_json FROM project_timelines WHERE project_id = ?",
+        (project_id,),
+    )
+    if saved is None:
+        return TimelineEnvelope(timeline={})
+    return TimelineEnvelope(timeline=json.loads(saved["timeline_json"]))
+
+
+@router.put("/{project_id}/timeline")
+async def put_project_timeline(
+    project_id: str, payload: TimelineEnvelope
+) -> TimelineEnvelope:
+    row = await _load_project_row(project_id)
+    if row is None:
+        raise HTTPException(404, f"project {project_id} not found")
+    now = datetime.now(UTC).isoformat()
+    payload_json = json.dumps(payload.timeline)
+    await db.execute(
+        """
+        INSERT INTO project_timelines (project_id, timeline_json, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(project_id) DO UPDATE SET
+            timeline_json = excluded.timeline_json,
+            updated_at = excluded.updated_at
+        """,
+        (project_id, payload_json, now),
+    )
+    log.info("frameos.projects.timeline_saved", project_id=project_id)
+    return payload

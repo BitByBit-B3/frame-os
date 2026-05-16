@@ -1,43 +1,43 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Search, Plus, Image as ImageIcon, Layers, Film, ContrastIcon } from "lucide-react";
 import { ClipThumb } from "@/components/atoms/ClipThumb";
 import { Slider } from "@/components/atoms/Slider";
 import { useEditorStore } from "@/stores/editor-store";
-import type { Clip } from "@/types/timeline";
+import type { Clip, ClipColor, LutName } from "@/types/timeline";
+import { DEFAULT_CLIP_COLOR } from "@/types/timeline";
+import { colorToCssFilter, lutThumbFilter } from "@/lib/color-grade";
 
 interface LutPreset {
-  id: string;
+  id: LutName;
   name: string;
   palette: number;
-  filter: string;
 }
 
 const LUT_PRESETS: ReadonlyArray<LutPreset> = [
-  { id: "neutral", name: "Neutral", palette: 0, filter: "none" },
-  { id: "tealorange", name: "Teal Orange", palette: 3, filter: "saturate(1.15) hue-rotate(-8deg) contrast(1.08)" },
-  { id: "mono", name: "Mono", palette: 5, filter: "grayscale(1) contrast(1.1)" },
-  { id: "warm", name: "Warm", palette: 9, filter: "saturate(1.1) sepia(0.18) brightness(1.04)" },
-  { id: "cool", name: "Cool", palette: 4, filter: "saturate(0.95) hue-rotate(8deg) brightness(0.97)" },
-  { id: "high-contrast", name: "High Contrast", palette: 11, filter: "contrast(1.3) saturate(1.05)" },
+  { id: "neutral", name: "Neutral", palette: 0 },
+  { id: "teal-orange", name: "Teal Orange", palette: 3 },
+  { id: "mono", name: "Mono", palette: 5 },
+  { id: "warm", name: "Warm", palette: 9 },
+  { id: "cool", name: "Cool", palette: 4 },
+  { id: "high-contrast", name: "High Contrast", palette: 11 },
 ];
 
+type SliderKey =
+  | "exposure"
+  | "contrast"
+  | "highlights"
+  | "shadows"
+  | "saturation"
+  | "vibrance"
+  | "temp"
+  | "tint";
+
 interface SliderSpec {
-  id: keyof SliderValues;
+  id: SliderKey;
   label: string;
   min: number;
   max: number;
   bipolar: boolean;
-}
-
-interface SliderValues {
-  exposure: number;
-  contrast: number;
-  highlights: number;
-  shadows: number;
-  saturation: number;
-  vibrance: number;
-  temp: number;
-  tint: number;
 }
 
 const SLIDER_SPECS: ReadonlyArray<SliderSpec> = [
@@ -50,17 +50,6 @@ const SLIDER_SPECS: ReadonlyArray<SliderSpec> = [
   { id: "temp", label: "Temp", min: -1000, max: 1000, bipolar: true },
   { id: "tint", label: "Tint", min: -100, max: 100, bipolar: true },
 ];
-
-const ZERO_SLIDERS: SliderValues = {
-  exposure: 0,
-  contrast: 0,
-  highlights: 0,
-  shadows: 0,
-  saturation: 0,
-  vibrance: 0,
-  temp: 0,
-  tint: 0,
-};
 
 interface ParadeChannel {
   color: string;
@@ -88,12 +77,18 @@ function computeParadeFromClip(clip: Clip | null): ParadeChannel[] {
   });
 }
 
+function clipColorOrDefault(clip: Clip | null): ClipColor {
+  if (!clip) return { ...DEFAULT_CLIP_COLOR };
+  return { ...DEFAULT_CLIP_COLOR, ...(clip.color ?? {}) };
+}
+
 export function ColorMode() {
-  const [activeLut, setActiveLut] = useState<string>(LUT_PRESETS[0]?.id ?? "neutral");
   const [search, setSearch] = useState("");
-  const [sliders, setSliders] = useState<SliderValues>(ZERO_SLIDERS);
   const timeline = useEditorStore((s) => s.timeline);
   const selectedClipId = useEditorStore((s) => s.selectedClipId);
+  const updateClipColor = useEditorStore((s) => s.updateClipColor);
+  const applyLutToAllClips = useEditorStore((s) => s.applyLutToAllClips);
+  const applyLutToClip = useEditorStore((s) => s.applyLutToClip);
 
   const selectedClip = useMemo(() => {
     if (!selectedClipId || !timeline) return null;
@@ -104,6 +99,9 @@ export function ColorMode() {
     return null;
   }, [selectedClipId, timeline]);
 
+  const activeColor = useMemo(() => clipColorOrDefault(selectedClip), [selectedClip]);
+  const activeLut: LutName = activeColor.lut ?? "neutral";
+
   const previewPalette = pickClipPalette(timeline);
   const parade = useMemo(() => computeParadeFromClip(selectedClip), [selectedClip]);
 
@@ -112,8 +110,35 @@ export function ColorMode() {
     : LUT_PRESETS;
   const activePreset = LUT_PRESETS.find((l) => l.id === activeLut) ?? LUT_PRESETS[0];
 
-  const setSlider = (id: keyof SliderValues, v: number) =>
-    setSliders((prev) => ({ ...prev, [id]: v }));
+  const applyLut = useCallback(
+    (lut: LutName) => {
+      if (selectedClip) {
+        applyLutToClip(selectedClip.id, lut);
+      } else {
+        applyLutToAllClips(lut);
+      }
+    },
+    [selectedClip, applyLutToClip, applyLutToAllClips],
+  );
+
+  const setSliderValue = useCallback(
+    (key: SliderKey, v: number) => {
+      if (!selectedClip) return;
+      updateClipColor(selectedClip.id, { [key]: v } as Partial<ClipColor>);
+    },
+    [selectedClip, updateClipColor],
+  );
+
+  const setWheelValue = useCallback(
+    (key: "lift" | "gamma" | "gain", v: number) => {
+      if (!selectedClip) return;
+      const clamped = Math.max(0, Math.min(2, v));
+      updateClipColor(selectedClip.id, { [key]: clamped } as Partial<ClipColor>);
+    },
+    [selectedClip, updateClipColor],
+  );
+
+  const previewFilter = colorToCssFilter(activeColor) || "none";
 
   return (
     <div className="grid h-full min-h-0 grid-cols-[220px_1fr] grid-rows-[1fr_200px] gap-px bg-hairline">
@@ -151,13 +176,21 @@ export function ColorMode() {
                 <button
                   key={l.id}
                   type="button"
-                  onClick={() => setActiveLut(l.id)}
+                  onClick={() => applyLut(l.id)}
+                  aria-label={`Apply ${l.name} LUT`}
+                  data-active={isActive ? "true" : "false"}
                   className="cursor-pointer p-0.5"
                   style={{
                     border: `1.5px solid ${isActive ? "var(--accent)" : "transparent"}`,
                   }}
                 >
-                  <div style={{ width: "100%", aspectRatio: "16 / 9", filter: l.filter }}>
+                  <div
+                    style={{
+                      width: "100%",
+                      aspectRatio: "16 / 9",
+                      filter: lutThumbFilter(l.id),
+                    }}
+                  >
                     <ClipThumb palette={l.palette} style={{ width: "100%", height: "100%" }} />
                   </div>
                   <div
@@ -215,7 +248,7 @@ export function ColorMode() {
                     width: "200%",
                     height: "100%",
                     marginLeft: "-100%",
-                    filter: activePreset?.filter ?? "none",
+                    filter: previewFilter,
                   }}
                 >
                   <ClipThumb
@@ -272,10 +305,16 @@ export function ColorMode() {
         <div className="w-px bg-hairline" />
 
         <div className="flex gap-6">
-          <ColorWheels disabled={!selectedClip} />
+          <ColorWheels
+            disabled={!selectedClip}
+            lift={activeColor.lift}
+            gamma={activeColor.gamma}
+            gain={activeColor.gain}
+            onChange={setWheelValue}
+          />
           <div className="grid flex-1 grid-cols-2 items-center gap-x-6 gap-y-1">
             {SLIDER_SPECS.map((spec) => {
-              const value = sliders[spec.id];
+              const value = activeColor[spec.id];
               return (
                 <div key={spec.id} className="flex flex-col gap-0.5">
                   <div className="flex justify-between text-[10px]">
@@ -287,7 +326,7 @@ export function ColorMode() {
                   </div>
                   <Slider
                     value={value}
-                    onChange={(v) => setSlider(spec.id, v)}
+                    onChange={(v) => setSliderValue(spec.id, v)}
                     min={spec.min}
                     max={spec.max}
                     bipolar={spec.bipolar}
@@ -350,54 +389,140 @@ function SectionHead({ children }: { children: React.ReactNode }) {
   );
 }
 
-function ColorWheels({ disabled }: { disabled: boolean }) {
+interface WheelProps {
+  name: "Lift" | "Gamma" | "Gain";
+  paramKey: "lift" | "gamma" | "gain";
+  value: number;
+  disabled: boolean;
+  onChange: (key: "lift" | "gamma" | "gain", v: number) => void;
+}
+
+function Wheel({ name, paramKey, value, disabled, onChange }: WheelProps) {
+  const dragValueRef = useRef(value);
+
+  useEffect(() => {
+    dragValueRef.current = value;
+  }, [value]);
+
+  const dragging = useRef(false);
+  const lastPos = useRef<{ x: number; y: number } | null>(null);
+
+  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    dragging.current = true;
+    lastPos.current = { x: e.clientX, y: e.clientY };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault();
+  };
+
+  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dragging.current || disabled) return;
+    if (!lastPos.current) {
+      lastPos.current = { x: e.clientX, y: e.clientY };
+      return;
+    }
+    const dx = e.clientX - lastPos.current.x;
+    const dy = e.clientY - lastPos.current.y;
+    lastPos.current = { x: e.clientX, y: e.clientY };
+    const delta = (dx - dy) * 0.005;
+    const next = Math.max(0, Math.min(2, dragValueRef.current + delta));
+    dragValueRef.current = next;
+    onChange(paramKey, next);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    dragging.current = false;
+    lastPos.current = null;
+    e.currentTarget.releasePointerCapture(e.pointerId);
+  };
+
+  const handleDoubleClick = () => {
+    if (disabled) return;
+    onChange(paramKey, 1);
+  };
+
+  const offset = (value - 1) * 18;
+  const sliderPct = (value / 2) * 100;
+
+  return (
+    <div className="flex flex-col items-center gap-1 text-center">
+      <div
+        role="slider"
+        aria-label={`${name} wheel`}
+        aria-valuemin={0}
+        aria-valuemax={2}
+        aria-valuenow={Number(value.toFixed(2))}
+        className="relative size-[70px] rounded-full"
+        style={{
+          background:
+            "conic-gradient(from 0deg, #d04040, #e6a040, #d6c640, #4ec070, #40b0b8, #4080d8, #a070d8, #d04040)",
+          boxShadow: "inset 0 0 0 1px rgba(0,0,0,0.6), 0 0 0 1px var(--border)",
+          filter: "saturate(0.6) brightness(0.9)",
+          cursor: disabled ? "not-allowed" : "grab",
+          touchAction: "none",
+        }}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onDoubleClick={handleDoubleClick}
+      >
+        <div
+          className="absolute rounded-full"
+          style={{
+            inset: 6,
+            background:
+              "radial-gradient(circle, rgba(60,60,70,0.6), rgba(20,20,25,0.85))",
+          }}
+        />
+        <div
+          className="absolute size-2 rounded-full bg-white"
+          style={{
+            left: "50%",
+            top: "50%",
+            transform: `translate(calc(-50% + ${offset}px), calc(-50% + ${-offset}px))`,
+            boxShadow: "0 0 0 1px rgba(0,0,0,0.7)",
+          }}
+        />
+      </div>
+      <div
+        className="relative h-1.5 w-[70px] rounded-full border border-hairline"
+        style={{ background: "linear-gradient(to right, #000, #fff)" }}
+      >
+        <div
+          className="absolute -top-0.5 -bottom-0.5 w-0.5 bg-fg-strong"
+          style={{
+            left: `${Math.max(0, Math.min(100, sliderPct))}%`,
+            transform: "translateX(-50%)",
+            boxShadow: "0 0 2px rgba(0,0,0,0.5)",
+          }}
+        />
+      </div>
+      <div className="font-mono text-[10px] text-fg-muted">
+        {name} {value.toFixed(2)}
+      </div>
+    </div>
+  );
+}
+
+function ColorWheels({
+  disabled,
+  lift,
+  gamma,
+  gain,
+  onChange,
+}: {
+  disabled: boolean;
+  lift: number;
+  gamma: number;
+  gain: number;
+  onChange: (key: "lift" | "gamma" | "gain", v: number) => void;
+}) {
   return (
     <div className="flex gap-3.5" style={{ opacity: disabled ? 0.5 : 1 }}>
-      {["Lift", "Gamma", "Gain"].map((name, i) => (
-        <div key={name} className="flex flex-col items-center gap-1 text-center">
-          <div
-            className="relative size-[70px] rounded-full"
-            style={{
-              background:
-                "conic-gradient(from 0deg, #d04040, #e6a040, #d6c640, #4ec070, #40b0b8, #4080d8, #a070d8, #d04040)",
-              boxShadow: "inset 0 0 0 1px rgba(0,0,0,0.6), 0 0 0 1px var(--border)",
-              filter: "saturate(0.6) brightness(0.9)",
-            }}
-          >
-            <div
-              className="absolute rounded-full"
-              style={{
-                inset: 6,
-                background:
-                  "radial-gradient(circle, rgba(60,60,70,0.6), rgba(20,20,25,0.85))",
-              }}
-            />
-            <div
-              className="absolute size-2 rounded-full bg-white"
-              style={{
-                left: "50%",
-                top: "50%",
-                transform: "translate(-50%, -50%)",
-                boxShadow: "0 0 0 1px rgba(0,0,0,0.7)",
-              }}
-            />
-          </div>
-          <div
-            className="relative h-1.5 w-[70px] rounded-full border border-hairline"
-            style={{ background: "linear-gradient(to right, #000, #fff)" }}
-          >
-            <div
-              className="absolute -top-0.5 -bottom-0.5 w-0.5 bg-fg-strong"
-              style={{
-                left: `${i === 0 ? 8 : i === 1 ? 50 : 92}%`,
-                transform: "translateX(-50%)",
-                boxShadow: "0 0 2px rgba(0,0,0,0.5)",
-              }}
-            />
-          </div>
-          <div className="font-mono text-[10px] text-fg-muted">{name}</div>
-        </div>
-      ))}
+      <Wheel name="Lift" paramKey="lift" value={lift} disabled={disabled} onChange={onChange} />
+      <Wheel name="Gamma" paramKey="gamma" value={gamma} disabled={disabled} onChange={onChange} />
+      <Wheel name="Gain" paramKey="gain" value={gain} disabled={disabled} onChange={onChange} />
     </div>
   );
 }

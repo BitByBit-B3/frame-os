@@ -17,6 +17,7 @@ import { AssetsPanel } from "./AssetsPanel";
 import { ClipThumb } from "@/components/atoms/ClipThumb";
 import { CLIP_PALETTE } from "@/lib/palette";
 import { apiClient } from "@/lib/api";
+import { preprocessAsset } from "@/lib/asset-pipeline";
 import {
   useEditorStore,
   type Asset,
@@ -220,7 +221,7 @@ function ImportButton() {
             durationSeconds: result.duration_seconds,
             contentType: result.content_type,
             kind: result.kind,
-            status: "ready",
+            status: "processing",
             pipeline: {
               upload: "ok",
               transcript: "idle",
@@ -228,6 +229,7 @@ function ImportButton() {
               timeline: "idle",
             },
           });
+          void preprocessAsset(result.asset_id);
         } catch (err) {
           updateAsset(tempId, {
             status: "failed",

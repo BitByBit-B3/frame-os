@@ -29,6 +29,79 @@ TIMELINE_TOOLS: list[dict[str, Any]] = [
         },
     },
     {
+        "name": "ripple_delete_clip",
+        "description": (
+            "Remove a clip and shift later clips left to close the gap. "
+            "Use when the user says 'ripple delete' or wants the gap closed."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "clip_id": {"type": "string"},
+            },
+            "required": ["clip_id"],
+        },
+    },
+    {
+        "name": "cut_clip_at_playhead",
+        "description": (
+            "Split a clip into two at the current playhead position, or at "
+            "at_seconds if provided. Use when the user says 'cut clip cX at Ns' "
+            "or 'split clip cX'."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "clip_id": {"type": "string"},
+                "at_seconds": {"type": "number"},
+            },
+            "required": ["clip_id"],
+        },
+    },
+    {
+        "name": "move_clip_start",
+        "description": (
+            "Move an existing clip so it begins at start_seconds on the timeline. "
+            "Use when the user says 'move clip cX to Ns'."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "clip_id": {"type": "string"},
+                "start_seconds": {"type": "number"},
+            },
+            "required": ["clip_id", "start_seconds"],
+        },
+    },
+    {
+        "name": "add_caption_at_playhead",
+        "description": (
+            "Add a caption at the current playhead with a short default duration. "
+            "Pass text to set the caption copy."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "text": {"type": "string"},
+            },
+            "required": [],
+        },
+    },
+    {
+        "name": "seek_to",
+        "description": (
+            "Move the playhead to the given absolute timecode in seconds. "
+            "Use before cut_clip_at_playhead when the user names a precise time."
+        ),
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "seconds": {"type": "number"},
+            },
+            "required": ["seconds"],
+        },
+    },
+    {
         "name": "add_caption",
         "description": "Add a caption to the captions track at the given timecode.",
         "parameters": {

@@ -1,9 +1,18 @@
-import { Sparkles } from "lucide-react";
+import { useRef } from "react";
+import { Sparkles, ChevronLeft, ChevronRight } from "lucide-react";
 import { ClipThumb } from "@/components/atoms/ClipThumb";
 import { Waveform } from "@/components/atoms/Waveform";
 import { fmtTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
-import type { TrackKind } from "@/types/timeline";
+import type { TrackKind, TransitionKind } from "@/types/timeline";
+
+const TRANSITION_LABELS: Record<TransitionKind, string> = {
+  cut: "Cut",
+  dissolve: "Dissolve",
+  "dip-to-black": "Dip to black",
+  push: "Push",
+  wipe: "Wipe",
+};
 
 interface TimelineClipProps {
   id: string;
@@ -18,7 +27,19 @@ interface TimelineClipProps {
   placeholder?: boolean;
   waveformKind?: "speech" | "music" | "sfx";
   ducked?: boolean;
+  transitionIn?: TransitionKind;
+  transitionOut?: TransitionKind;
   onClick?: () => void;
+  draggable?: boolean;
+  start?: number;
+  total?: number;
+  viewport?: readonly [number, number];
+  snap?: boolean;
+  onMove?: (newStartSec: number) => void;
+  clipIn?: number;
+  clipOut?: number;
+  sourceDuration?: number;
+  onTrim?: (newIn: number, newOut: number) => void;
 }
 
 export function TimelineClip({
@@ -33,26 +54,160 @@ export function TimelineClip({
   placeholder,
   waveformKind = "speech",
   ducked,
+  transitionIn,
+  transitionOut,
   onClick,
+  draggable = false,
+  start,
+  total,
+  viewport,
+  snap = false,
+  onMove,
+  clipIn,
+  clipOut,
+  sourceDuration,
+  onTrim,
 }: TimelineClipProps) {
   const isCaption = kind === "captions";
   const isAudio = kind === "audio" || kind === "music";
   const isImage = kind === "image";
   const frames = isAudio || isCaption ? 0 : Math.max(1, Math.floor(duration / 6));
+  const showIn = transitionIn && transitionIn !== "cut";
+  const showOut = transitionOut && transitionOut !== "cut";
+  const dragRef = useRef<{
+    startClientX: number;
+    startSec: number;
+    secPerPx: number;
+    moved: boolean;
+  } | null>(null);
+  const trimRef = useRef<{
+    edge: "left" | "right";
+    startClientX: number;
+    startIn: number;
+    startOut: number;
+    secPerPx: number;
+  } | null>(null);
+
+  const canTrim =
+    onTrim != null &&
+    clipIn != null &&
+    clipOut != null &&
+    total != null &&
+    viewport != null &&
+    !placeholder;
+
+  function startTrim(
+    e: React.PointerEvent<HTMLDivElement>,
+    edge: "left" | "right",
+  ) {
+    if (!canTrim || clipIn == null || clipOut == null || total == null || !viewport) return;
+    const trackEl = e.currentTarget.parentElement?.parentElement;
+    if (!trackEl) return;
+    const rect = trackEl.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const span = (viewport[1] - viewport[0]) * total;
+    if (span <= 0) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    trimRef.current = {
+      edge,
+      startClientX: e.clientX,
+      startIn: clipIn,
+      startOut: clipOut,
+      secPerPx: span / rect.width,
+    };
+  }
+
+  function moveTrim(e: React.PointerEvent<HTMLDivElement>) {
+    const t = trimRef.current;
+    if (!t || !onTrim) return;
+    const dx = e.clientX - t.startClientX;
+    const ds = dx * t.secPerPx;
+    if (t.edge === "left") {
+      let nextIn = t.startIn + ds;
+      if (snap) nextIn = Math.round(nextIn * 4) / 4;
+      nextIn = Math.max(0, Math.min(t.startOut - 0.1, nextIn));
+      onTrim(nextIn, t.startOut);
+    } else {
+      let nextOut = t.startOut + ds;
+      if (snap) nextOut = Math.round(nextOut * 4) / 4;
+      const maxOut = sourceDuration ?? t.startOut + 600;
+      nextOut = Math.max(t.startIn + 0.1, Math.min(maxOut, nextOut));
+      onTrim(t.startIn, nextOut);
+    }
+  }
+
+  function endTrim(e: React.PointerEvent<HTMLDivElement>) {
+    trimRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+  }
+
+  function handlePointerDown(e: React.PointerEvent<HTMLButtonElement>) {
+    if (!draggable || !onMove || start == null || total == null || !viewport) return;
+    const parent = e.currentTarget.parentElement;
+    if (!parent) return;
+    const rect = parent.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const span = (viewport[1] - viewport[0]) * total;
+    if (span <= 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = {
+      startClientX: e.clientX,
+      startSec: start,
+      secPerPx: span / rect.width,
+      moved: false,
+    };
+  }
+
+  function handlePointerMove(e: React.PointerEvent<HTMLButtonElement>) {
+    const d = dragRef.current;
+    if (!d) return;
+    const dx = e.clientX - d.startClientX;
+    if (!d.moved && Math.abs(dx) > 4) d.moved = true;
+    if (d.moved && onMove) {
+      let next = d.startSec + dx * d.secPerPx;
+      if (snap) next = Math.round(next * 4) / 4;
+      onMove(Math.max(0, next));
+    }
+  }
+
+  function handlePointerUp(e: React.PointerEvent<HTMLButtonElement>) {
+    const d = dragRef.current;
+    dragRef.current = null;
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    if (d && !d.moved && onClick) onClick();
+  }
+
+  function handleClick(e: React.MouseEvent<HTMLButtonElement>) {
+    if (draggable) {
+      e.preventDefault();
+      return;
+    }
+    onClick?.();
+  }
 
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={handleClick}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerUp}
       className="absolute overflow-hidden rounded-[1px] text-left"
       style={{
         left,
         width,
         top: 1,
         height,
-        cursor: "pointer",
+        cursor: draggable ? "grab" : "pointer",
         transition: "box-shadow 100ms",
         zIndex: selected ? 2 : 1,
+        touchAction: "none",
         boxShadow: selected
           ? "inset 0 0 0 1.5px var(--accent), 0 0 0 1px var(--accent)"
           : placeholder
@@ -143,6 +298,62 @@ export function TimelineClip({
               {fmtTime(duration)}
             </div>
           )}
+        </>
+      )}
+      {showIn && transitionIn && (
+        <span
+          title={`In: ${TRANSITION_LABELS[transitionIn]}`}
+          className="pointer-events-none absolute left-0 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-sm bg-accent/90 text-white"
+          style={{ width: 10, height: 10 }}
+        >
+          <ChevronLeft className="size-2.5" strokeWidth={3} />
+        </span>
+      )}
+      {showOut && transitionOut && (
+        <span
+          title={`Out: ${TRANSITION_LABELS[transitionOut]}`}
+          className="pointer-events-none absolute right-0 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-sm bg-accent/90 text-white"
+          style={{ width: 10, height: 10 }}
+        >
+          <ChevronRight className="size-2.5" strokeWidth={3} />
+        </span>
+      )}
+      {canTrim && (
+        <>
+          <div
+            role="presentation"
+            onPointerDown={(e) => startTrim(e, "left")}
+            onPointerMove={moveTrim}
+            onPointerUp={endTrim}
+            onPointerCancel={endTrim}
+            className="absolute left-0 top-0 h-full"
+            style={{
+              width: 7,
+              cursor: "ew-resize",
+              touchAction: "none",
+              zIndex: 3,
+              background: selected
+                ? "linear-gradient(to right, rgba(74,158,255,0.55), rgba(74,158,255,0))"
+                : "transparent",
+            }}
+          />
+          <div
+            role="presentation"
+            onPointerDown={(e) => startTrim(e, "right")}
+            onPointerMove={moveTrim}
+            onPointerUp={endTrim}
+            onPointerCancel={endTrim}
+            className="absolute right-0 top-0 h-full"
+            style={{
+              width: 7,
+              cursor: "ew-resize",
+              touchAction: "none",
+              zIndex: 3,
+              background: selected
+                ? "linear-gradient(to left, rgba(74,158,255,0.55), rgba(74,158,255,0))"
+                : "transparent",
+            }}
+          />
         </>
       )}
     </button>

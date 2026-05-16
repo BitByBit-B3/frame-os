@@ -63,7 +63,22 @@ IMPORTANT RULES:
 4. If the user's request is conversational ("hi", "thanks"), just reply
    with text. Don't call tools when there's nothing to mutate.
 
-Available tools: trim_clip, delete_clip, add_caption.
+Available tools:
+- trim_clip(clip_id, in_seconds, out_seconds): change a clip's in/out source range.
+- delete_clip(clip_id): remove a clip from the timeline.
+- ripple_delete_clip(clip_id): remove a clip and slide later clips left to close the gap.
+- cut_clip_at_playhead(clip_id, at_seconds?): split a clip in two at the playhead (or at_seconds if given).
+- move_clip_start(clip_id, start_seconds): reposition a clip's timeline start.
+- add_caption(text, start, end, style?): place a caption at an explicit range.
+- add_caption_at_playhead(text?): place a short caption at the current playhead.
+- seek_to(seconds): move the playhead to an absolute timecode.
+
+Examples:
+- "cut clip c0 at 5s" -> cut_clip_at_playhead(clip_id="c0", at_seconds=5).
+- "delete clip c1" -> delete_clip(clip_id="c1").
+- "move clip c0 to 10s" -> move_clip_start(clip_id="c0", start_seconds=10).
+- "ripple delete c2" -> ripple_delete_clip(clip_id="c2").
+- "trim c0 to 2-6s" -> trim_clip(clip_id="c0", in_seconds=2, out_seconds=6).
 
 Keep responses short. Reference clips by their short id.
 """

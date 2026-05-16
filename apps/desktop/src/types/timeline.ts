@@ -4,6 +4,51 @@ export interface ClipTransform {
   track_face?: boolean;
 }
 
+export type TransitionKind =
+  | "cut"
+  | "dissolve"
+  | "dip-to-black"
+  | "push"
+  | "wipe";
+
+export type LutName =
+  | "neutral"
+  | "teal-orange"
+  | "mono"
+  | "warm"
+  | "cool"
+  | "high-contrast";
+
+export interface ClipColor {
+  lut?: LutName;
+  lift: number;
+  gamma: number;
+  gain: number;
+  exposure: number;
+  contrast: number;
+  highlights: number;
+  shadows: number;
+  saturation: number;
+  vibrance: number;
+  temp: number;
+  tint: number;
+}
+
+export const DEFAULT_CLIP_COLOR: ClipColor = {
+  lut: "neutral",
+  lift: 1,
+  gamma: 1,
+  gain: 1,
+  exposure: 0,
+  contrast: 0,
+  highlights: 0,
+  shadows: 0,
+  saturation: 0,
+  vibrance: 0,
+  temp: 0,
+  tint: 0,
+};
+
 export interface Clip {
   id: string;
   source: string;
@@ -11,13 +56,19 @@ export interface Clip {
   out: number;
   start: number;
   transform: ClipTransform;
+  transition_in?: TransitionKind;
+  transition_out?: TransitionKind;
+  color?: ClipColor;
+  volume?: number;
+  opacity?: number;
+  speed?: number;
 }
 
 export interface Caption {
   text: string;
   start: number;
   end: number;
-  style: "default" | "highlight" | "viral";
+  style: "default" | "highlight" | "viral" | "bg";
 }
 
 export interface BRollSlot {

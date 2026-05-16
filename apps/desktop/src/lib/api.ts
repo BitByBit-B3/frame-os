@@ -581,6 +581,44 @@ export const apiClient = {
     ),
   autoEdit: (assetId: string, goal: string) =>
     postJSON("/auto-edit", { asset_id: assetId, goal }, AutoEditResponseSchema),
+  getAsset: async (assetId: string): Promise<AssetSummary | null> => {
+    const response = await fetch(`${baseUrl}/assets/${encodeURIComponent(assetId)}`, {
+      headers: authHeaders(),
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      throw new Error(`GET /assets/${assetId} -> ${response.status}`);
+    }
+    return normalizeAssetSummary(AssetSummarySchema.parse(await response.json()));
+  },
+  getProjectTimeline: async (projectId: string): Promise<unknown> => {
+    const response = await fetch(
+      `${baseUrl}/projects/${encodeURIComponent(projectId)}/timeline`,
+      { headers: authHeaders() },
+    );
+    if (response.status === 404) return null;
+    if (!response.ok) {
+      throw new Error(`GET /projects/${projectId}/timeline -> ${response.status}`);
+    }
+    const data = (await response.json()) as { timeline: unknown };
+    if (!data.timeline || (typeof data.timeline === "object" && Object.keys(data.timeline as object).length === 0)) {
+      return null;
+    }
+    return data.timeline;
+  },
+  saveProjectTimeline: async (projectId: string, timeline: unknown): Promise<void> => {
+    const response = await fetch(
+      `${baseUrl}/projects/${encodeURIComponent(projectId)}/timeline`,
+      {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", ...authHeaders() },
+        body: JSON.stringify({ timeline }),
+      },
+    );
+    if (!response.ok) {
+      throw new Error(`PUT /projects/${projectId}/timeline -> ${response.status}`);
+    }
+  },
   exportTimeline: (assetId: string, timeline: unknown) =>
     postJSON("/export", { asset_id: assetId, timeline }, ExportResponseSchema),
   indexAsset: (

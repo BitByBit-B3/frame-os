@@ -149,19 +149,28 @@ def _stub_timeline(asset_id: str, analysis: Analysis) -> Timeline:
                 style="default",
             )
         )
-        if seg.b_roll_keywords:
-            broll.append(
-                BRollSlot(
-                    id=f"b{i}",
-                    start=cursor,
-                    duration=min(2.0, seg_dur),
-                    keyword=seg.b_roll_keywords[0],
-                    status="pending",
-                )
+        broll_keyword = seg.b_roll_keywords[0] if seg.b_roll_keywords else seg.label
+        broll_offset = min(1.0, seg_dur * 0.25)
+        broll_duration = max(0.5, min(2.0, seg_dur - broll_offset))
+        broll.append(
+            BRollSlot(
+                id=f"b{i}",
+                start=cursor + broll_offset,
+                duration=broll_duration,
+                keyword=broll_keyword,
+                status="pending",
             )
+        )
         cursor += seg_dur
 
     music = MusicSlot(mood=analysis.music_mood, start=0.0, duration=cursor)
+
+    dialogue_clip = Clip(
+        id="a0",
+        source=asset_id,
+        **{"in": 0.0, "out": cursor},
+        start=0.0,
+    )
 
     return Timeline(
         duration=cursor,
@@ -169,6 +178,7 @@ def _stub_timeline(asset_id: str, analysis: Analysis) -> Timeline:
             Track(kind="video", clips=clips),
             Track(kind="captions", captions=captions),
             Track(kind="broll", broll=broll),
+            Track(kind="audio", clips=[dialogue_clip]),
             Track(kind="music", music=[music]),
         ],
         metadata=TimelineMetadata(

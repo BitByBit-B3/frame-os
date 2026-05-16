@@ -1,5 +1,7 @@
-import { Eye, Grip, Lock } from "lucide-react";
+import { Eye, EyeOff, Grip, Lock, Unlock } from "lucide-react";
 import { LiveMeter } from "@/components/atoms/LiveMeter";
+import { useEditorStore } from "@/stores/editor-store";
+import { cn } from "@/lib/utils";
 import { TimelineClip } from "./TimelineClip";
 import type {
   BRollSlot,
@@ -8,6 +10,7 @@ import type {
   ImageStill,
   MusicSlot,
   TrackKind,
+  TransitionKind,
 } from "@/types/timeline";
 
 interface TrackItem {
@@ -19,6 +22,11 @@ interface TrackItem {
   placeholder?: boolean;
   waveformKind?: "speech" | "music" | "sfx";
   ducked?: boolean;
+  transitionIn?: TransitionKind;
+  transitionOut?: TransitionKind;
+  clipIn?: number;
+  clipOut?: number;
+  sourceDuration?: number;
 }
 
 interface TimelineTrackProps {
@@ -34,6 +42,9 @@ interface TimelineTrackProps {
   items: readonly TrackItem[];
   selectedClipId: string | null;
   onSelect: (id: string) => void;
+  onMoveClip?: (id: string, newStart: number) => void;
+  onTrimClip?: (id: string, newIn: number, newOut: number) => void;
+  snap?: boolean;
 }
 
 export function TimelineTrack({
@@ -49,15 +60,20 @@ export function TimelineTrack({
   items,
   selectedClipId,
   onSelect,
+  onMoveClip,
+  onTrimClip,
+  snap,
 }: TimelineTrackProps) {
   const span = viewport[1] - viewport[0];
+  const hidden = useEditorStore((s) => s.trackHidden[trackId] ?? false);
+  const isVideoTrack = kind === "video" || kind === "broll" || kind === "image";
 
   return (
     <div
       className="flex border-b border-hairline-soft"
       style={{
         height,
-        opacity: dim ? 0.4 : 1,
+        opacity: dim || hidden ? 0.4 : 1,
         transition: "height 200ms, opacity 200ms",
       }}
     >
@@ -91,6 +107,13 @@ export function TimelineTrack({
           if (endRatio < 0 || startRatio > 1) return null;
           const left = `${Math.max(0, startRatio) * 100}%`;
           const width = `${Math.max(0, Math.min(1, endRatio) - Math.max(0, startRatio)) * 100}%`;
+          const draggable = isVideoTrack && onMoveClip != null && !item.placeholder;
+          const trimmable =
+            isVideoTrack &&
+            onTrimClip != null &&
+            !item.placeholder &&
+            item.clipIn != null &&
+            item.clipOut != null;
           return (
             <TimelineClip
               key={item.id}
@@ -105,8 +128,28 @@ export function TimelineTrack({
               placeholder={item.placeholder}
               waveformKind={item.waveformKind}
               ducked={item.ducked}
+              transitionIn={item.transitionIn}
+              transitionOut={item.transitionOut}
               selected={item.id === selectedClipId}
               onClick={() => onSelect(item.id)}
+              draggable={draggable}
+              start={item.start}
+              total={total}
+              viewport={viewport}
+              snap={snap}
+              onMove={
+                draggable && onMoveClip
+                  ? (s) => onMoveClip(item.id, s)
+                  : undefined
+              }
+              clipIn={item.clipIn}
+              clipOut={item.clipOut}
+              sourceDuration={item.sourceDuration}
+              onTrim={
+                trimmable && onTrimClip
+                  ? (i, o) => onTrimClip(item.id, i, o)
+                  : undefined
+              }
             />
           );
         })}
@@ -137,6 +180,15 @@ function TrackHeader({
   const isCaption = kind === "captions";
   const labelColor = primary ? "text-fg-strong" : "text-fg-default";
 
+  const hidden = useEditorStore((s) => s.trackHidden[trackId] ?? false);
+  const muted = useEditorStore((s) => s.trackMuted[trackId] ?? false);
+  const soloed = useEditorStore((s) => s.trackSoloed[trackId] ?? false);
+  const locked = useEditorStore((s) => s.trackLocked[trackId] ?? false);
+  const toggleHidden = useEditorStore((s) => s.toggleTrackHidden);
+  const toggleMuted = useEditorStore((s) => s.toggleTrackMuted);
+  const toggleSoloed = useEditorStore((s) => s.toggleTrackSoloed);
+  const toggleLocked = useEditorStore((s) => s.toggleTrackLocked);
+
   return (
     <div
       className="flex shrink-0 items-center gap-1 border-r border-hairline bg-panel px-1.5 text-[10px]"
@@ -157,36 +209,64 @@ function TrackHeader({
         <LiveMeter width={20} height={Math.min(height - 14, 28)} seed={trackId.charCodeAt(1)} />
       )}
       <div className="flex shrink-0 gap-px">
-        {isVideo && (
-          <MicroButton title="Hide">
-            <Eye className="size-2" />
+        {(isVideo || isCaption) && (
+          <MicroButton
+            title={hidden ? "Show" : "Hide"}
+            active={hidden}
+            onClick={() => toggleHidden(trackId)}
+          >
+            {hidden ? <EyeOff className="size-2" /> : <Eye className="size-2" />}
           </MicroButton>
         )}
         {isAudio && (
           <>
-            <MicroButton title="Mute">M</MicroButton>
-            <MicroButton title="Solo">S</MicroButton>
+            <MicroButton
+              title={muted ? "Unmute" : "Mute"}
+              active={muted}
+              onClick={() => toggleMuted(trackId)}
+            >
+              M
+            </MicroButton>
+            <MicroButton
+              title={soloed ? "Unsolo" : "Solo"}
+              active={soloed}
+              onClick={() => toggleSoloed(trackId)}
+            >
+              S
+            </MicroButton>
           </>
         )}
-        {isCaption && (
-          <MicroButton title="Hide">
-            <Eye className="size-2" />
-          </MicroButton>
-        )}
-        <MicroButton title="Lock">
-          <Lock className="size-2" />
+        <MicroButton
+          title={locked ? "Unlock" : "Lock"}
+          active={locked}
+          onClick={() => toggleLocked(trackId)}
+        >
+          {locked ? <Lock className="size-2" /> : <Unlock className="size-2" />}
         </MicroButton>
       </div>
     </div>
   );
 }
 
-function MicroButton({ children, title }: { children: React.ReactNode; title: string }) {
+interface MicroButtonProps {
+  children: React.ReactNode;
+  title: string;
+  active?: boolean;
+  onClick?: () => void;
+}
+
+function MicroButton({ children, title, active, onClick }: MicroButtonProps) {
   return (
     <button
       type="button"
       title={title}
-      className="grid h-3.5 w-3.5 place-items-center rounded-[2px] bg-panel-2 font-mono text-[8px] font-bold text-fg-subtle"
+      onClick={onClick}
+      className={cn(
+        "grid h-3.5 w-3.5 place-items-center rounded-[2px] font-mono text-[8px] font-bold transition-colors",
+        active
+          ? "bg-accent text-white"
+          : "bg-panel-2 text-fg-subtle hover:bg-panel-3 hover:text-fg-default",
+      )}
     >
       {children}
     </button>
@@ -201,6 +281,10 @@ export function buildClipItems(clips: readonly Clip[] | undefined): TrackItem[] 
     duration: Math.max(0, c.out - c.in),
     label: c.source?.split("/").pop() ?? c.id,
     palette: i,
+    transitionIn: c.transition_in,
+    transitionOut: c.transition_out,
+    clipIn: c.in,
+    clipOut: c.out,
   }));
 }
 

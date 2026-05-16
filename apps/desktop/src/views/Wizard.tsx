@@ -11,6 +11,7 @@ import {
 import { useDropzone, type FileRejection } from "react-dropzone";
 import { Chip } from "@/components/atoms/Chip";
 import { apiClient } from "@/lib/api";
+import { preprocessAsset } from "@/lib/asset-pipeline";
 import {
   useEditorStore,
   type Asset,
@@ -165,6 +166,7 @@ export function Wizard() {
               timeline: "idle",
             },
           });
+          void preprocessAsset(result.asset_id);
         })
         .catch(() => {
           updateAsset(tempId, {

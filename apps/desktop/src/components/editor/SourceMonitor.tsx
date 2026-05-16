@@ -1,11 +1,39 @@
+import { useEffect, useRef } from "react";
 import { useEditorStore } from "@/stores/editor-store";
-import { ClipThumb } from "@/components/atoms/ClipThumb";
 
 export function SourceMonitor() {
   const assets = useEditorStore((s) => s.assets);
   const activeAssetId = useEditorStore((s) => s.activeAssetId);
+  const isPlaying = useEditorStore((s) => s.isPlaying);
+  const setPlayhead = useEditorStore((s) => s.setPlayhead);
+  const setPlaying = useEditorStore((s) => s.setPlaying);
+  const playhead = useEditorStore((s) => s.playhead);
   const active = assets.find((a) => a.id === activeAssetId) ?? null;
   const srcLabel = active?.filename ?? "no source";
+  const url = active?.signedUrl ?? "";
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (isPlaying) {
+      void v.play().catch(() => {});
+    } else {
+      v.pause();
+    }
+  }, [isPlaying, url]);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (Math.abs(v.currentTime - playhead) > 0.25) {
+      try {
+        v.currentTime = Math.max(0, playhead);
+      } catch {
+        // ignore
+      }
+    }
+  }, [playhead]);
 
   return (
     <div className="relative flex min-h-0 min-w-0 items-center justify-center bg-[#0a0a0c]">
@@ -17,23 +45,31 @@ export function SourceMonitor() {
           maxHeight: "calc(100% - 30px)",
         }}
       >
-        <ClipThumb
-          palette={2}
-          count={1}
-          style={{ width: "100%", height: "100%" }}
-        />
-        <div className="absolute left-2 top-1.5 flex items-center gap-1">
+        {url ? (
+          <video
+            ref={videoRef}
+            src={url}
+            muted
+            playsInline
+            preload="auto"
+            className="size-full bg-black object-contain"
+            onTimeUpdate={(e) => {
+              if (!isPlaying) return;
+              setPlayhead(e.currentTarget.currentTime);
+            }}
+            onEnded={() => setPlaying(false)}
+            onError={() => setPlaying(false)}
+          />
+        ) : (
+          <div className="grid size-full place-items-center bg-[#15151b] text-[10px] text-fg-subtle">
+            no source
+          </div>
+        )}
+        <div className="pointer-events-none absolute left-2 top-1.5 flex items-center gap-1">
           <span className="font-mono text-[9px] tracking-wider text-white/60">
-            SRC · {srcLabel}
+            SRC . {srcLabel}
           </span>
         </div>
-        <div className="absolute bottom-1.5 right-2">
-          <span className="font-mono text-[9px] text-white/65">
-            00:00:12:08
-          </span>
-        </div>
-        <div className="pointer-events-none absolute -bottom-[7px] left-[15%] h-1.5 w-0 border-l-2 border-accent" />
-        <div className="pointer-events-none absolute -bottom-[7px] right-[12%] h-1.5 w-0 border-r-2 border-accent" />
       </div>
     </div>
   );

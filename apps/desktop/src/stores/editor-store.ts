@@ -1,6 +1,16 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import type { Caption, Clip, ImageStill, Timeline } from "@/types/timeline";
+import type {
+  Caption,
+  Clip,
+  ClipColor,
+  ImageStill,
+  LutName,
+  Timeline,
+  TrackKind,
+  TransitionKind,
+} from "@/types/timeline";
+import { DEFAULT_CLIP_COLOR } from "@/types/timeline";
 
 export type LLMProvider = "gemini" | "local";
 
@@ -131,11 +141,21 @@ interface EditorStore {
   playhead: number;
   isPlaying: boolean;
   selectedClipId: string | null;
+  selectedClipIds: string[];
   inPoint: number | null;
   outPoint: number | null;
   isAutoEditing: boolean;
   isExporting: boolean;
   lastExportUrl: string | null;
+  trackHidden: Record<string, boolean>;
+  trackMuted: Record<string, boolean>;
+  trackSoloed: Record<string, boolean>;
+  trackLocked: Record<string, boolean>;
+  timelineTool: "select" | "razor" | "ripple" | "slip" | "type";
+  timelineSnap: boolean;
+  timelineLinked: boolean;
+  history: { past: Timeline[]; future: Timeline[] };
+  monitorView: "split" | "source" | "program" | "effects" | "scopes";
 
   addAsset: (asset: Asset) => void;
   updateAsset: (id: string, patch: Partial<Asset>) => void;
@@ -145,20 +165,54 @@ interface EditorStore {
   setPlayhead: (seconds: number) => void;
   setPlaying: (playing: boolean) => void;
   selectClip: (id: string | null) => void;
+  selectClips: (ids: string[]) => void;
+  addToSelection: (id: string) => void;
+  clearSelection: () => void;
   setInPoint: (seconds: number | null) => void;
   setOutPoint: (seconds: number | null) => void;
   clearInOut: () => void;
   setAutoEditing: (v: boolean) => void;
   setExporting: (v: boolean) => void;
   setLastExportUrl: (url: string | null) => void;
+  toggleTrackHidden: (trackId: string) => void;
+  toggleTrackMuted: (trackId: string) => void;
+  toggleTrackSoloed: (trackId: string) => void;
+  toggleTrackLocked: (trackId: string) => void;
+  setTimelineTool: (tool: "select" | "razor" | "ripple" | "slip" | "type") => void;
+  setTimelineSnap: (snap: boolean) => void;
+  setTimelineLinked: (linked: boolean) => void;
+  addMarkerAtPlayhead: () => void;
+  undo: () => void;
+  redo: () => void;
+  setMonitorView: (view: "split" | "source" | "program" | "effects" | "scopes") => void;
+  setTimelineFromServer: (timeline: Timeline | null) => void;
+  addCaptionAtPlayhead: (text?: string) => void;
   trimClip: (clipId: string, inSeconds: number, outSeconds: number) => void;
   deleteClip: (clipId: string) => void;
+  deleteClipKeepGap: (clipId: string) => void;
+  updateClipStart: (clipId: string, start: number) => void;
   splitClipAtPlayhead: (clipId: string) => void;
   rippleDeleteClip: (clipId: string) => void;
   addCaption: (caption: Caption) => void;
+  setCaptionStyle: (captionIndex: number, style: Caption["style"]) => void;
+  applyStyleToAll: (style: Caption["style"]) => void;
   addImageStill: (still: ImageStill) => void;
   addClip: (clip: Clip, trackIndex?: number) => void;
+  addTrack: (kind: TrackKind) => void;
+  removeTrack: (trackIndex: number) => void;
   updateClipTransform: (clipId: string, patch: Partial<Clip["transform"]>) => void;
+  updateClipProperties: (
+    clipId: string,
+    patch: { volume?: number; opacity?: number; speed?: number },
+  ) => void;
+  setClipTransition: (
+    clipId: string,
+    edge: "in" | "out",
+    kind: TransitionKind,
+  ) => void;
+  updateClipColor: (clipId: string, patch: Partial<ClipColor>) => void;
+  applyLutToAllClips: (lut: LutName) => void;
+  applyLutToClip: (clipId: string, lut: LutName) => void;
 
   renderJobs: RenderJob[];
   addRenderJob: (job: RenderJob) => void;
@@ -180,12 +234,52 @@ const sessionInitial = {
   playhead: 0,
   isPlaying: false,
   selectedClipId: null,
+  selectedClipIds: [] as string[],
   inPoint: null,
   outPoint: null,
   isAutoEditing: false,
   isExporting: false,
   lastExportUrl: null,
+  trackHidden: {} as Record<string, boolean>,
+  trackMuted: {} as Record<string, boolean>,
+  trackSoloed: {} as Record<string, boolean>,
+  trackLocked: {} as Record<string, boolean>,
+  timelineTool: "select" as "select" | "razor" | "ripple" | "slip" | "type",
+  timelineSnap: true,
+  timelineLinked: false,
+  history: { past: [] as Timeline[], future: [] as Timeline[] },
+  monitorView: "split" as "split" | "source" | "program" | "effects" | "scopes",
 };
+
+const HISTORY_LIMIT = 50;
+function pushPast(past: Timeline[], snap: Timeline | null): Timeline[] {
+  if (!snap) return past;
+  const next = [...past, snap];
+  if (next.length > HISTORY_LIMIT) next.splice(0, next.length - HISTORY_LIMIT);
+  return next;
+}
+
+function recomputeDuration(tl: Timeline): Timeline {
+  let max = 0;
+  for (const t of tl.tracks) {
+    for (const c of t.clips ?? []) {
+      const end = c.start + Math.max(0, c.out - c.in);
+      if (end > max) max = end;
+    }
+    for (const cap of t.captions ?? []) {
+      if (cap.end > max) max = cap.end;
+    }
+    for (const slot of t.broll ?? []) {
+      const end = slot.start + slot.duration;
+      if (end > max) max = end;
+    }
+    for (const still of t.image_stills ?? []) {
+      const end = still.start + still.duration;
+      if (end > max) max = end;
+    }
+  }
+  return { ...tl, duration: max };
+}
 
 export const useEditorStore = create<EditorStore>()(
   persist(
@@ -258,21 +352,126 @@ export const useEditorStore = create<EditorStore>()(
           activeAssetId: s.activeAssetId === id ? null : s.activeAssetId,
         })),
       setActiveAsset: (id) => set({ activeAssetId: id }),
-      setTimeline: (timeline) => set({ timeline }),
+      setTimeline: (timeline) =>
+        set((s) => ({
+          timeline,
+          history: {
+            past: pushPast(s.history.past, s.timeline),
+            future: [],
+          },
+        })),
+      setTimelineFromServer: (timeline) =>
+        set({ timeline, history: { past: [], future: [] } }),
+      undo: () =>
+        set((s) => {
+          if (s.history.past.length === 0) return s;
+          const past = s.history.past.slice();
+          const prev = past.pop()!;
+          return {
+            timeline: prev,
+            history: {
+              past,
+              future: s.timeline ? [...s.history.future, s.timeline] : s.history.future,
+            },
+          };
+        }),
+      redo: () =>
+        set((s) => {
+          if (s.history.future.length === 0) return s;
+          const future = s.history.future.slice();
+          const next = future.pop()!;
+          return {
+            timeline: next,
+            history: {
+              past: s.timeline ? [...s.history.past, s.timeline] : s.history.past,
+              future,
+            },
+          };
+        }),
+      setMonitorView: (monitorView) => set({ monitorView }),
       setPlayhead: (seconds) => set({ playhead: seconds }),
       setPlaying: (playing) => set({ isPlaying: playing }),
-      selectClip: (id) => set({ selectedClipId: id }),
+      selectClip: (id) =>
+        set({ selectedClipId: id, selectedClipIds: id ? [id] : [] }),
+      selectClips: (ids) =>
+        set({ selectedClipIds: ids, selectedClipId: ids[0] ?? null }),
+      addToSelection: (id) =>
+        set((s) => {
+          if (s.selectedClipIds.includes(id)) return s;
+          const next = [...s.selectedClipIds, id];
+          return { selectedClipIds: next, selectedClipId: next[0] ?? null };
+        }),
+      clearSelection: () => set({ selectedClipIds: [], selectedClipId: null }),
       setInPoint: (seconds) => set({ inPoint: seconds }),
       setOutPoint: (seconds) => set({ outPoint: seconds }),
       clearInOut: () => set({ inPoint: null, outPoint: null }),
       setAutoEditing: (v) => set({ isAutoEditing: v }),
       setExporting: (v) => set({ isExporting: v }),
       setLastExportUrl: (url) => set({ lastExportUrl: url }),
+      toggleTrackHidden: (trackId) =>
+        set((s) => ({
+          trackHidden: { ...s.trackHidden, [trackId]: !s.trackHidden[trackId] },
+        })),
+      toggleTrackMuted: (trackId) =>
+        set((s) => ({
+          trackMuted: { ...s.trackMuted, [trackId]: !s.trackMuted[trackId] },
+        })),
+      toggleTrackSoloed: (trackId) =>
+        set((s) => ({
+          trackSoloed: { ...s.trackSoloed, [trackId]: !s.trackSoloed[trackId] },
+        })),
+      toggleTrackLocked: (trackId) =>
+        set((s) => ({
+          trackLocked: { ...s.trackLocked, [trackId]: !s.trackLocked[trackId] },
+        })),
+      setTimelineTool: (timelineTool) => set({ timelineTool }),
+      setTimelineSnap: (timelineSnap) => set({ timelineSnap }),
+      setTimelineLinked: (timelineLinked) => set({ timelineLinked }),
+      addMarkerAtPlayhead: () =>
+        set((s) => {
+          if (!s.timeline) return s;
+          const frame = Math.round(s.playhead * 30);
+          const existing = s.timeline.metadata.markers ?? [];
+          return {
+            timeline: {
+              ...s.timeline,
+              metadata: {
+                ...s.timeline.metadata,
+                markers: [...existing, { frame, name: `M${existing.length + 1}` }],
+              },
+            },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
+      addCaptionAtPlayhead: (text) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          const ph = s.playhead;
+          const dur = Math.min(2.5, Math.max(0.5, s.timeline.duration - ph));
+          const caption: Caption = {
+            start: ph,
+            end: ph + dur,
+            text: text ?? "new caption",
+            style: "default",
+          };
+          const tracks = s.timeline.tracks.map((t) =>
+            t.kind === "captions"
+              ? { ...t, captions: [...(t.captions ?? []), caption] }
+              : t,
+          );
+          if (!tracks.some((t) => t.kind === "captions")) {
+            tracks.push({ kind: "captions", captions: [caption] });
+          }
+          return {
+            timeline: { ...s.timeline, tracks },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
       trimClip: (clipId, inSeconds, outSeconds) =>
         set((s) => {
           if (!s.timeline) return s;
           return {
-            timeline: {
+            timeline: recomputeDuration({
               ...s.timeline,
               tracks: s.timeline.tracks.map((t) => ({
                 ...t,
@@ -280,21 +479,73 @@ export const useEditorStore = create<EditorStore>()(
                   c.id === clipId ? { ...c, in: inSeconds, out: outSeconds } : c,
                 ),
               })),
-            },
+            }),
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
           };
         }),
       deleteClip: (clipId) =>
         set((s) => {
           if (!s.timeline) return s;
+          let removedDuration = 0;
+          let removedStart = Infinity;
+          const tracks = s.timeline.tracks.map((t) => {
+            if (!t.clips) return t;
+            const target = t.clips.find((c) => c.id === clipId);
+            if (target) {
+              removedDuration = Math.max(removedDuration, target.out - target.in);
+              removedStart = Math.min(removedStart, target.start);
+            }
+            return {
+              ...t,
+              clips: t.clips
+                .filter((c) => c.id !== clipId)
+                .map((c) =>
+                  removedDuration > 0 && c.start > removedStart
+                    ? { ...c, start: Math.max(removedStart, c.start - removedDuration) }
+                    : c,
+                ),
+            };
+          });
+          const remaining = s.selectedClipIds.filter((sid) => sid !== clipId);
           return {
-            timeline: {
+            timeline: recomputeDuration({ ...s.timeline, tracks }),
+            selectedClipIds: remaining,
+            selectedClipId: remaining[0] ?? null,
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
+      deleteClipKeepGap: (clipId) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          const remaining = s.selectedClipIds.filter((sid) => sid !== clipId);
+          return {
+            timeline: recomputeDuration({
               ...s.timeline,
               tracks: s.timeline.tracks.map((t) => ({
                 ...t,
                 clips: t.clips?.filter((c) => c.id !== clipId),
               })),
-            },
-            selectedClipId: s.selectedClipId === clipId ? null : s.selectedClipId,
+            }),
+            selectedClipIds: remaining,
+            selectedClipId: remaining[0] ?? null,
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
+      updateClipStart: (clipId, start) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          const clamped = Math.max(0, start);
+          return {
+            timeline: recomputeDuration({
+              ...s.timeline,
+              tracks: s.timeline.tracks.map((t) => ({
+                ...t,
+                clips: t.clips?.map((c) =>
+                  c.id === clipId ? { ...c, start: clamped } : c,
+                ),
+              })),
+            }),
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
           };
         }),
       splitClipAtPlayhead: (clipId) =>
@@ -327,7 +578,10 @@ export const useEditorStore = create<EditorStore>()(
             return { ...t, clips: next };
           });
           if (!didSplit) return s;
-          return { timeline: { ...s.timeline, tracks } };
+          return {
+            timeline: recomputeDuration({ ...s.timeline, tracks }),
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
         }),
       rippleDeleteClip: (clipId) =>
         set((s) => {
@@ -352,9 +606,12 @@ export const useEditorStore = create<EditorStore>()(
                 ),
             };
           });
+          const remaining = s.selectedClipIds.filter((sid) => sid !== clipId);
           return {
             timeline: { ...s.timeline, tracks },
-            selectedClipId: s.selectedClipId === clipId ? null : s.selectedClipId,
+            selectedClipIds: remaining,
+            selectedClipId: remaining[0] ?? null,
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
           };
         }),
       addCaption: (caption) =>
@@ -369,7 +626,49 @@ export const useEditorStore = create<EditorStore>()(
           if (!hasCaptionsTrack) {
             tracks.push({ kind: "captions", captions: [caption] });
           }
-          return { timeline: { ...s.timeline, tracks } };
+          return {
+            timeline: { ...s.timeline, tracks },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
+      setCaptionStyle: (captionIndex, style) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          let changed = false;
+          const tracks = s.timeline.tracks.map((t) => {
+            if (t.kind !== "captions" || !t.captions) return t;
+            if (captionIndex < 0 || captionIndex >= t.captions.length) return t;
+            const target = t.captions[captionIndex];
+            if (!target || target.style === style) return t;
+            changed = true;
+            const nextCaptions = t.captions.slice();
+            nextCaptions[captionIndex] = { ...target, style };
+            return { ...t, captions: nextCaptions };
+          });
+          if (!changed) return s;
+          return {
+            timeline: { ...s.timeline, tracks },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
+      applyStyleToAll: (style) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          let changed = false;
+          const tracks = s.timeline.tracks.map((t) => {
+            if (t.kind !== "captions" || !t.captions) return t;
+            const nextCaptions = t.captions.map((c) => {
+              if (c.style === style) return c;
+              changed = true;
+              return { ...c, style };
+            });
+            return { ...t, captions: nextCaptions };
+          });
+          if (!changed) return s;
+          return {
+            timeline: { ...s.timeline, tracks },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
         }),
       addImageStill: (still) =>
         set((s) => {
@@ -383,7 +682,10 @@ export const useEditorStore = create<EditorStore>()(
           if (!hasImageTrack) {
             tracks.push({ kind: "image", image_stills: [still] });
           }
-          return { timeline: { ...s.timeline, tracks } };
+          return {
+            timeline: { ...s.timeline, tracks },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
         }),
       addClip: (clip, trackIndex) =>
         set((s) => {
@@ -408,7 +710,45 @@ export const useEditorStore = create<EditorStore>()(
               };
             }
           }
-          return { timeline: { ...s.timeline, tracks } };
+          return {
+            timeline: { ...s.timeline, tracks },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
+      addTrack: (kind) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          const newTrack =
+            kind === "video"
+              ? { kind, clips: [] as Clip[] }
+              : kind === "audio"
+                ? { kind, clips: [] as Clip[] }
+                : kind === "captions"
+                  ? { kind, captions: [] as Caption[] }
+                  : kind === "music"
+                    ? { kind, music: [] }
+                    : kind === "broll"
+                      ? { kind, broll: [] }
+                      : { kind, image_stills: [] as ImageStill[] };
+          return {
+            timeline: {
+              ...s.timeline,
+              tracks: [...s.timeline.tracks, newTrack],
+            },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
+      removeTrack: (trackIndex) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          if (s.timeline.tracks.length <= 1) return s;
+          if (trackIndex < 0 || trackIndex >= s.timeline.tracks.length) return s;
+          const tracks = s.timeline.tracks.slice();
+          tracks.splice(trackIndex, 1);
+          return {
+            timeline: recomputeDuration({ ...s.timeline, tracks }),
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
         }),
       updateClipTransform: (clipId, patch) =>
         set((s) => {
@@ -425,6 +765,99 @@ export const useEditorStore = create<EditorStore>()(
                 ),
               })),
             },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
+      updateClipProperties: (clipId, patch) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          return {
+            timeline: {
+              ...s.timeline,
+              tracks: s.timeline.tracks.map((t) => ({
+                ...t,
+                clips: t.clips?.map((c) =>
+                  c.id === clipId ? { ...c, ...patch } : c,
+                ),
+              })),
+            },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
+      setClipTransition: (clipId, edge, kind) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          const field = edge === "in" ? "transition_in" : "transition_out";
+          return {
+            timeline: {
+              ...s.timeline,
+              tracks: s.timeline.tracks.map((t) => ({
+                ...t,
+                clips: t.clips?.map((c) =>
+                  c.id === clipId ? { ...c, [field]: kind } : c,
+                ),
+              })),
+            },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
+      updateClipColor: (clipId, patch) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          return {
+            timeline: {
+              ...s.timeline,
+              tracks: s.timeline.tracks.map((t) => ({
+                ...t,
+                clips: t.clips?.map((c) =>
+                  c.id === clipId
+                    ? {
+                        ...c,
+                        color: { ...DEFAULT_CLIP_COLOR, ...(c.color ?? {}), ...patch },
+                      }
+                    : c,
+                ),
+              })),
+            },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
+      applyLutToClip: (clipId, lut) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          return {
+            timeline: {
+              ...s.timeline,
+              tracks: s.timeline.tracks.map((t) => ({
+                ...t,
+                clips: t.clips?.map((c) =>
+                  c.id === clipId
+                    ? {
+                        ...c,
+                        color: { ...DEFAULT_CLIP_COLOR, ...(c.color ?? {}), lut },
+                      }
+                    : c,
+                ),
+              })),
+            },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
+      applyLutToAllClips: (lut) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          return {
+            timeline: {
+              ...s.timeline,
+              tracks: s.timeline.tracks.map((t) => ({
+                ...t,
+                clips: t.clips?.map((c) => ({
+                  ...c,
+                  color: { ...DEFAULT_CLIP_COLOR, ...(c.color ?? {}), lut },
+                })),
+              })),
+            },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
           };
         }),
 
@@ -454,6 +887,10 @@ export const useEditorStore = create<EditorStore>()(
       partialize: (state) => ({
         projects: state.projects,
         activeProjectId: state.activeProjectId,
+        trackHidden: state.trackHidden,
+        trackMuted: state.trackMuted,
+        trackSoloed: state.trackSoloed,
+        trackLocked: state.trackLocked,
       }),
     },
   ),

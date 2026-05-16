@@ -13,16 +13,18 @@ interface CaptionStyleSpec {
   color: string;
   bold?: number;
   allcaps?: boolean;
+  mapsTo: Caption["style"];
+  highlightColor: string;
 }
 
 const STYLES: ReadonlyArray<CaptionStyleSpec> = [
-  { id: "submagic", name: "Submagic", color: "#22d3ee" },
-  { id: "mrbeast", name: "MrBeast", color: "#ffd60a", allcaps: true, bold: 900 },
-  { id: "hormozi", name: "Hormozi", color: "#22c55e", allcaps: true, bold: 800 },
-  { id: "minimal", name: "Minimal", color: "#ffffff", bold: 500 },
-  { id: "tiktok", name: "TikTok", color: "#ff0050", bold: 700 },
-  { id: "cinematic", name: "Cinematic", color: "#ffffff", bold: 400 },
-  { id: "subtitle", name: "Subtitle", color: "#ffffff", bold: 400 },
+  { id: "submagic", name: "Submagic", color: "#22d3ee", mapsTo: "viral", highlightColor: "#22d3ee" },
+  { id: "mrbeast", name: "MrBeast", color: "#ffd60a", allcaps: true, bold: 900, mapsTo: "highlight", highlightColor: "#ffd60a" },
+  { id: "hormozi", name: "Hormozi", color: "#22c55e", allcaps: true, bold: 800, mapsTo: "default", highlightColor: "#22c55e" },
+  { id: "minimal", name: "Minimal", color: "#ffffff", bold: 500, mapsTo: "default", highlightColor: "#ffffff" },
+  { id: "tiktok", name: "TikTok", color: "#ff0050", bold: 700, mapsTo: "viral", highlightColor: "#ff0050" },
+  { id: "cinematic", name: "Cinematic", color: "#ffffff", bold: 400, mapsTo: "bg", highlightColor: "#ffffff" },
+  { id: "subtitle", name: "Subtitle", color: "#ffffff", bold: 400, mapsTo: "default", highlightColor: "#ffffff" },
 ];
 
 const HIGHLIGHT_COLORS = ["#ffd60a", "#22c55e", "#ef4444", "#ffffff"] as const;
@@ -37,6 +39,13 @@ function findFirstCaption(timeline: ReturnType<typeof useEditorStore.getState>["
   return null;
 }
 
+const STYLE_OPTIONS: ReadonlyArray<{ id: Caption["style"]; label: string }> = [
+  { id: "default", label: "Default" },
+  { id: "highlight", label: "Highlight" },
+  { id: "viral", label: "Viral" },
+  { id: "bg", label: "BG" },
+];
+
 function buildWordTimings(text: string): number[] {
   const words = text.trim().split(/\s+/).filter(Boolean);
   if (words.length === 0) return [];
@@ -50,10 +59,25 @@ export function CaptionsMode() {
   const [highlight, setHighlight] = useState<string>("#ffd60a");
   const playhead = useEditorStore((s) => s.playhead);
   const timeline = useEditorStore((s) => s.timeline);
+  const setCaptionStyle = useEditorStore((s) => s.setCaptionStyle);
+  const applyStyleToAll = useEditorStore((s) => s.applyStyleToAll);
   const paletteSlot = clipPaletteAt(7);
+
+  const activePreset = STYLES.find((s) => s.id === active) ?? STYLES[0];
+
+  const handleSelectPreset = (preset: CaptionStyleSpec) => {
+    setActive(preset.id);
+    setHighlight(preset.highlightColor);
+    applyStyleToAll(preset.mapsTo);
+  };
+
+  const handleApplyAll = () => {
+    if (activePreset) applyStyleToAll(activePreset.mapsTo);
+  };
 
   const firstCaption = useMemo(() => findFirstCaption(timeline), [timeline]);
   const captionText = firstCaption?.text ?? "";
+  const firstCaptionStyle: Caption["style"] = firstCaption?.style ?? "default";
   const wordTimings = useMemo(() => buildWordTimings(captionText), [captionText]);
   const words = captionText.trim().split(/\s+/).filter(Boolean);
   const highlightWordIdx = words.length > 0 ? Math.floor(words.length / 2) : -1;
@@ -69,7 +93,9 @@ export function CaptionsMode() {
         <div className="border-b border-hairline p-2">
           <button
             type="button"
-            className="inline-flex h-6 w-full items-center justify-center gap-1 rounded-sm bg-accent px-2 text-[11px] font-medium text-white hover:bg-accent-hover"
+            onClick={handleApplyAll}
+            disabled={!firstCaption}
+            className="inline-flex h-6 w-full items-center justify-center gap-1 rounded-sm bg-accent px-2 text-[11px] font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Sparkles className="size-3" />
             Re-style all
@@ -84,7 +110,7 @@ export function CaptionsMode() {
                 <button
                   key={s.id}
                   type="button"
-                  onClick={() => setActive(s.id)}
+                  onClick={() => handleSelectPreset(s)}
                   className="cursor-pointer p-0.5 text-left"
                   style={{
                     border: `1.5px solid ${isActive ? "var(--accent)" : "transparent"}`,
@@ -184,41 +210,60 @@ export function CaptionsMode() {
                 className="absolute flex justify-center text-center"
                 style={{ left: 12, right: 12, bottom: "22%" }}
               >
-                <div
-                  style={{
-                    fontFamily: "Inter",
-                    fontSize: 22,
-                    fontWeight: 900,
-                    color: "#fff",
-                    letterSpacing: "-0.01em",
-                    textTransform: "uppercase",
-                    lineHeight: 1.15,
-                    textShadow: "0 2px 6px rgba(0,0,0,0.7)",
-                    WebkitTextStroke: "1.5px rgba(0,0,0,0.5)",
-                  }}
-                >
-                  {words.map((w, i) => {
-                    if (i === highlightWordIdx && styledMidWord) {
-                      return (
-                        <span key={i}>
-                          <span
-                            style={{
-                              background: highlight,
-                              color: "#000",
-                              padding: "0 6px",
-                              WebkitTextStroke: "0",
-                              display: "inline-block",
-                              transform: bounce ? "rotate(-1.5deg) scale(1.05)" : "none",
-                            }}
-                          >
-                            {w}
-                          </span>{" "}
-                        </span>
-                      );
-                    }
-                    return <span key={i}>{w} </span>;
-                  })}
-                </div>
+                {firstCaptionStyle === "bg" ? (
+                  <div
+                    style={{
+                      fontFamily: "Inter",
+                      fontSize: 22,
+                      fontWeight: 900,
+                      color: "#fff",
+                      letterSpacing: "-0.01em",
+                      textTransform: "uppercase",
+                      lineHeight: 1.15,
+                      background: "rgba(0,0,0,0.7)",
+                      padding: "6px 14px",
+                      borderRadius: 6,
+                    }}
+                  >
+                    {captionText}
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      fontFamily: "Inter",
+                      fontSize: 22,
+                      fontWeight: 900,
+                      color: "#fff",
+                      letterSpacing: "-0.01em",
+                      textTransform: "uppercase",
+                      lineHeight: 1.15,
+                      textShadow: "0 2px 6px rgba(0,0,0,0.7)",
+                      WebkitTextStroke: "1.5px rgba(0,0,0,0.5)",
+                    }}
+                  >
+                    {words.map((w, i) => {
+                      if (i === highlightWordIdx && styledMidWord) {
+                        return (
+                          <span key={i}>
+                            <span
+                              style={{
+                                background: highlight,
+                                color: "#000",
+                                padding: "0 6px",
+                                WebkitTextStroke: "0",
+                                display: "inline-block",
+                                transform: bounce ? "rotate(-1.5deg) scale(1.05)" : "none",
+                              }}
+                            >
+                              {w}
+                            </span>{" "}
+                          </span>
+                        );
+                      }
+                      return <span key={i}>{w} </span>;
+                    })}
+                  </div>
+                )}
               </div>
             ) : (
               <div
@@ -265,6 +310,29 @@ export function CaptionsMode() {
         <Row label="Size"><span className="font-mono text-[11px]">72 pt</span></Row>
         <Row label="Case"><span className="text-[11px]">ALL CAPS</span></Row>
         <Row label="Position"><span className="text-[11px]">Lower 3rd</span></Row>
+        <Row label="Style">
+          <div className="flex gap-[3px]">
+            {STYLE_OPTIONS.map((opt) => {
+              const isActive = firstCaptionStyle === opt.id;
+              const disabled = !firstCaption;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  disabled={disabled}
+                  onClick={() => setCaptionStyle(0, opt.id)}
+                  className={`inline-flex h-[18px] items-center rounded-sm px-1.5 text-[10px] ${
+                    isActive
+                      ? "bg-accent text-white"
+                      : "bg-panel-2 text-fg-default hover:bg-panel-3"
+                  } ${disabled ? "cursor-not-allowed opacity-50" : ""}`}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        </Row>
 
         <SectionHead className="pt-1.5">Highlight</SectionHead>
         <Row label="Color">
@@ -290,7 +358,9 @@ export function CaptionsMode() {
 
         <button
           type="button"
-          className="mt-1.5 inline-flex h-7 w-full items-center justify-center gap-1 rounded-sm bg-accent px-2 text-[11px] font-medium text-white hover:bg-accent-hover"
+          onClick={() => applyStyleToAll(firstCaptionStyle)}
+          disabled={!firstCaption}
+          className="mt-1.5 inline-flex h-7 w-full items-center justify-center gap-1 rounded-sm bg-accent px-2 text-[11px] font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
         >
           <Sparkles className="size-2.5" />
           Apply to all

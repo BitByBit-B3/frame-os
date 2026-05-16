@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Plus } from "lucide-react";
 import { useEditorStore } from "@/stores/editor-store";
 import { TimelineRuler } from "./timeline/TimelineRuler";
-import { TimelineToolbar, type TimelineTool } from "./timeline/TimelineToolbar";
+import { TimelineToolbar } from "./timeline/TimelineToolbar";
 import {
   TimelineTrack,
   buildBrollItems,
@@ -32,13 +33,82 @@ export function Timeline() {
   const setPlayhead = useEditorStore((s) => s.setPlayhead);
   const selectedClipId = useEditorStore((s) => s.selectedClipId);
   const selectClip = useEditorStore((s) => s.selectClip);
+  const addToSelection = useEditorStore((s) => s.addToSelection);
   const workspace = useEditorStore((s) => s.workspace);
+  const tool = useEditorStore((s) => s.timelineTool);
+  const setTool = useEditorStore((s) => s.setTimelineTool);
+  const snap = useEditorStore((s) => s.timelineSnap);
+  const setSnap = useEditorStore((s) => s.setTimelineSnap);
+  const linked = useEditorStore((s) => s.timelineLinked);
+  const setLinked = useEditorStore((s) => s.setTimelineLinked);
+  const splitClipAtPlayhead = useEditorStore((s) => s.splitClipAtPlayhead);
+  const rippleDeleteClip = useEditorStore((s) => s.rippleDeleteClip);
+  const addMarkerAtPlayhead = useEditorStore((s) => s.addMarkerAtPlayhead);
+  const updateClipStart = useEditorStore((s) => s.updateClipStart);
+  const addTrack = useEditorStore((s) => s.addTrack);
+  const trimClip = useEditorStore((s) => s.trimClip);
 
   const [zoom, setZoom] = useState(1);
   const [viewport, setViewport] = useState<readonly [number, number]>([0, 1]);
-  const [tool, setTool] = useState<TimelineTool>("select");
-  const [snap, setSnap] = useState(true);
-  const [linked, setLinked] = useState(false);
+  const shiftHeldRef = useRef(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      shiftHeldRef.current = e.shiftKey;
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKey);
+    };
+  }, []);
+
+  useEffect(() => {
+    const span = Math.max(0.05, Math.min(1, 1 / zoom));
+    if (span >= 1) {
+      setViewport([0, 1]);
+      return;
+    }
+    const total2 = timeline?.duration ?? 0;
+    const center = total2 > 0 ? playhead / total2 : 0.5;
+    let lo = Math.max(0, center - span / 2);
+    let hi = Math.min(1, lo + span);
+    if (hi - lo < span) lo = Math.max(0, hi - span);
+    setViewport([lo, hi]);
+  }, [zoom, timeline?.duration, playhead]);
+
+  useEffect(() => {
+    const onZoom = (e: Event) => {
+      const ce = e as CustomEvent<{ delta?: number; absolute?: number }>;
+      if (ce.detail?.absolute != null) {
+        setZoom(Math.max(0.5, Math.min(8, ce.detail.absolute)));
+      } else if (ce.detail?.delta != null) {
+        setZoom((z) => Math.max(0.5, Math.min(8, z + ce.detail!.delta!)));
+      }
+    };
+    window.addEventListener("frameos:zoom", onZoom);
+    return () => window.removeEventListener("frameos:zoom", onZoom);
+  }, []);
+
+  const handleClipClick = useCallback(
+    (id: string) => {
+      if (tool === "razor") {
+        splitClipAtPlayhead(id);
+        return;
+      }
+      if (tool === "ripple") {
+        rippleDeleteClip(id);
+        return;
+      }
+      if (shiftHeldRef.current) {
+        addToSelection(id);
+        return;
+      }
+      selectClip(id);
+    },
+    [tool, splitClipAtPlayhead, rippleDeleteClip, selectClip, addToSelection],
+  );
 
   const total = timeline?.duration ?? 0;
   const tracks: Track[] = timeline?.tracks ?? [];
@@ -158,6 +228,7 @@ export function Timeline() {
         setSnap={setSnap}
         linked={linked}
         setLinked={setLinked}
+        onMarker={addMarkerAtPlayhead}
       />
 
       <TimelineRuler
@@ -171,7 +242,17 @@ export function Timeline() {
         markers={meta?.markers}
       />
 
-      <div className="relative min-h-0 flex-1 overflow-auto bg-timeline">
+      <div
+        className="relative min-h-0 flex-1 overflow-auto bg-timeline"
+        style={{
+          cursor:
+            tool === "razor"
+              ? "crosshair"
+              : tool === "ripple"
+                ? "not-allowed"
+                : "default",
+        }}
+      >
         {rows.map((row) => (
           <TimelineTrack
             key={`${row.trackId}-${row.kind}`}
@@ -186,9 +267,13 @@ export function Timeline() {
             viewport={viewport}
             items={row.items}
             selectedClipId={selectedClipId}
-            onSelect={selectClip}
+            onSelect={handleClipClick}
+            onMoveClip={updateClipStart}
+            snap={snap}
           />
         ))}
+
+        <AddTrackControl headerWidth={HEADER_W} onAdd={addTrack} />
 
         {phRatio >= 0 && phRatio <= 1 && (
           <div

@@ -11,6 +11,7 @@ import {
   CircleCheck,
   CircleAlert,
   Loader2,
+  Trash2,
 } from "lucide-react";
 import { Kbd } from "@/components/atoms/Kbd";
 import { ClipThumb } from "@/components/atoms/ClipThumb";
@@ -68,11 +69,52 @@ export function Splash() {
   const setCurrentView = useEditorStore((s) => s.setCurrentView);
   const setProject = useEditorStore((s) => s.setProject);
   const addAsset = useEditorStore((s) => s.addAsset);
+  const removeProject = useEditorStore((s) => s.removeProject);
   const reset = useEditorStore((s) => s.reset);
 
   const [filter, setFilter] = useState("");
   const [backend, setBackend] = useState<BackendState>("checking");
   const [health, setHealth] = useState<HealthStatus | null>(null);
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<Project | null>(null);
+  const [pendingDeleteAll, setPendingDeleteAll] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    const close = () => setOpenMenuId(null);
+    window.addEventListener("click", close);
+    return () => window.removeEventListener("click", close);
+  }, [openMenuId]);
+
+  const handleDelete = useCallback(
+    async (project: Project) => {
+      setDeletingId(project.id);
+      try {
+        await apiClient.deleteProject(project.id);
+      } catch {
+        // proceed with local removal even if server call fails (offline-tolerant)
+      }
+      removeProject(project.id);
+      setDeletingId(null);
+      setPendingDelete(null);
+    },
+    [removeProject],
+  );
+
+  const handleDeleteAll = useCallback(async () => {
+    setBulkDeleting(true);
+    const ids = projects.map((p) => p.id);
+    await Promise.allSettled(
+      ids.map((id) =>
+        apiClient.deleteProject(id).catch(() => undefined),
+      ),
+    );
+    for (const id of ids) removeProject(id);
+    setBulkDeleting(false);
+    setPendingDeleteAll(false);
+  }, [projects, removeProject]);
 
   useEffect(() => {
     apiClient
@@ -118,6 +160,48 @@ export function Splash() {
           for (const raw of rows) {
             if (existing.has(raw.asset_id)) continue;
             addAsset(summaryToAsset(raw));
+          }
+          const firstReady = rows.find((r) => r.asset_id);
+          if (firstReady) {
+            useEditorStore.getState().setActiveAsset(firstReady.asset_id);
+          }
+        })
+        .catch(ignoreBackendFailure);
+      apiClient
+        .getProjectTimeline(id)
+        .then(async (tl) => {
+          if (!tl) return;
+          const timeline = tl as { tracks?: { kind: string; clips?: { source: string }[] }[] };
+          useEditorStore.getState().setTimelineFromServer(tl as never);
+          const referenced = new Set<string>();
+          for (const t of timeline.tracks ?? []) {
+            for (const c of t.clips ?? []) {
+              if (c.source) referenced.add(c.source);
+            }
+          }
+          const have = new Set(
+            useEditorStore.getState().assets.map((a) => a.id),
+          );
+          const missing = [...referenced].filter((x) => !have.has(x));
+          const fetched: AssetSummary[] = [];
+          for (const aid of missing) {
+            try {
+              const a = await apiClient.getAsset(aid);
+              if (a) fetched.push(a);
+            } catch {
+              // skip missing
+            }
+          }
+          for (const a of fetched) {
+            if (!useEditorStore.getState().assets.some((x) => x.id === a.asset_id)) {
+              addAsset(summaryToAsset(a));
+            }
+          }
+          if (
+            useEditorStore.getState().activeAssetId == null &&
+            fetched[0]
+          ) {
+            useEditorStore.getState().setActiveAsset(fetched[0].asset_id);
           }
         })
         .catch(ignoreBackendFailure);
@@ -223,6 +307,16 @@ export function Splash() {
               Recent
             </span>
             <div className="flex-1" />
+            <button
+              type="button"
+              onClick={() => setPendingDeleteAll(true)}
+              disabled={projects.length === 0}
+              className="inline-flex h-5 items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-1.5 text-[10.5px] text-fg-muted transition-colors hover:bg-danger hover:text-white disabled:opacity-40 disabled:hover:bg-panel-2 disabled:hover:text-fg-muted"
+              title="Delete all projects"
+            >
+              <Trash2 className="size-2.5" />
+              Delete all
+            </button>
             <div className="flex h-5 w-36 items-center gap-1.5 rounded-sm border border-hairline bg-input px-2 text-[11px]">
               <Search className="size-2.5 text-fg-subtle" />
               <input
@@ -252,35 +346,151 @@ export function Splash() {
               </div>
             ) : (
               filtered.map((project, index) => (
-                <button
+                <div
                   key={project.id}
-                  type="button"
-                  onClick={() => openProject(project.id)}
-                  className="grid w-full grid-cols-[40px_1fr_80px_80px_24px] items-center gap-2 border-b border-hairline-soft px-3 py-1.5 text-left text-[11px] transition-colors hover:bg-panel-2"
+                  className="relative grid w-full grid-cols-[40px_1fr_80px_80px_24px] items-center gap-2 border-b border-hairline-soft px-3 py-1.5 text-left text-[11px] transition-colors hover:bg-panel-2"
                 >
-                  <ClipThumb
-                    palette={index % 12}
-                    count={2}
-                    style={{ width: 34, height: 19 }}
-                  />
-                  <span className="truncate font-mono font-medium text-fg-strong">
-                    {project.name}
-                  </span>
-                  <span className="font-mono text-[10px] text-fg-muted">
-                    {project.durationSeconds != null
-                      ? fmtTime(project.durationSeconds)
-                      : "—"}
-                  </span>
-                  <span className="font-mono text-[10px] text-fg-muted">
-                    {fmtRelative(project.updatedAt ?? project.createdAt)}
-                  </span>
-                  <MoreVertical className="size-3 text-fg-faint" />
-                </button>
+                  <button
+                    type="button"
+                    onClick={() => openProject(project.id)}
+                    className="contents cursor-pointer"
+                    aria-label={`Open ${project.name}`}
+                  >
+                    <ClipThumb
+                      palette={index % 12}
+                      count={2}
+                      style={{ width: 34, height: 19 }}
+                    />
+                    <span className="truncate font-mono font-medium text-fg-strong">
+                      {project.name}
+                    </span>
+                    <span className="font-mono text-[10px] text-fg-muted">
+                      {project.durationSeconds != null
+                        ? fmtTime(project.durationSeconds)
+                        : "-"}
+                    </span>
+                    <span className="font-mono text-[10px] text-fg-muted">
+                      {fmtRelative(project.updatedAt ?? project.createdAt)}
+                    </span>
+                  </button>
+                  <div className="relative grid place-items-end">
+                    <button
+                      type="button"
+                      aria-label="Project menu"
+                      title="More"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setOpenMenuId((cur) => (cur === project.id ? null : project.id));
+                      }}
+                      className="grid size-5 place-items-center rounded-sm text-fg-faint transition-colors hover:bg-panel-3 hover:text-fg-strong"
+                    >
+                      <MoreVertical className="size-3" />
+                    </button>
+                    {openMenuId === project.id && (
+                      <div
+                        className="absolute right-0 top-6 z-20 w-32 overflow-hidden rounded-sm border border-hairline bg-panel-2 py-1 shadow-lg"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setOpenMenuId(null);
+                            setPendingDelete(project);
+                          }}
+                          className="flex w-full items-center gap-2 px-2.5 py-1 text-left text-[11px] text-danger transition-colors hover:bg-panel-3"
+                        >
+                          <Trash2 className="size-3" />
+                          Delete
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
               ))
             )}
           </div>
         </section>
       </main>
+
+      {pendingDeleteAll && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-black/60"
+          onClick={() => !bulkDeleting && setPendingDeleteAll(false)}
+        >
+          <div
+            className="w-[400px] rounded-sm border border-hairline bg-panel-2 p-4 text-[12px]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-2 font-semibold text-fg-strong">
+              Delete all {projects.length} project{projects.length === 1 ? "" : "s"}?
+            </div>
+            <div className="mb-4 text-[11px] text-fg-muted">
+              Every project, its timeline, and asset associations will be removed permanently. Asset files in storage are kept but unlinked. This cannot be undone.
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingDeleteAll(false)}
+                disabled={bulkDeleting}
+                className="inline-flex h-6 items-center gap-1 rounded-sm bg-panel-3 px-2 text-[11px] text-fg-default hover:bg-panel-4 disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDeleteAll()}
+                disabled={bulkDeleting}
+                className="inline-flex h-6 items-center gap-1 rounded-sm bg-danger px-2 text-[11px] text-white hover:opacity-90 disabled:opacity-60"
+              >
+                {bulkDeleting ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <Trash2 className="size-3" />
+                )}
+                Delete all
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {pendingDelete && (
+        <div
+          className="fixed inset-0 z-50 grid place-items-center bg-black/60"
+          onClick={() => setPendingDelete(null)}
+        >
+          <div
+            className="w-[360px] rounded-sm border border-hairline bg-panel-2 p-4 text-[12px]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-2 font-semibold text-fg-strong">Delete project?</div>
+            <div className="mb-4 text-[11px] text-fg-muted">
+              "{pendingDelete.name}" will be removed permanently. This cannot be undone.
+            </div>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingDelete(null)}
+                className="inline-flex h-6 items-center gap-1 rounded-sm bg-panel-3 px-2 text-[11px] text-fg-default hover:bg-panel-4"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDelete(pendingDelete)}
+                disabled={deletingId === pendingDelete.id}
+                className="inline-flex h-6 items-center gap-1 rounded-sm bg-danger px-2 text-[11px] text-white hover:opacity-90 disabled:opacity-60"
+              >
+                {deletingId === pendingDelete.id ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <Trash2 className="size-3" />
+                )}
+                Delete
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <footer className="flex h-[22px] shrink-0 items-center gap-3 border-t border-hairline bg-toolbar px-2.5 font-mono text-[10px] text-fg-muted">
         <span>FrameOS v0.1.0</span>

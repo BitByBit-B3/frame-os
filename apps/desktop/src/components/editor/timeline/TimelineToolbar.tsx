@@ -25,6 +25,7 @@ interface TimelineToolbarProps {
   setSnap: (next: boolean) => void;
   linked: boolean;
   setLinked: (next: boolean) => void;
+  onMarker?: () => void;
 }
 
 const TOOLS: ReadonlyArray<{ id: TimelineTool; title: string; Icon: typeof Grip }> = [
@@ -45,6 +46,7 @@ export function TimelineToolbar({
   setSnap,
   linked,
   setLinked,
+  onMarker,
 }: TimelineToolbarProps) {
   return (
     <div className="flex h-[30px] shrink-0 items-center gap-2 border-b border-hairline bg-toolbar px-2">
@@ -69,7 +71,7 @@ export function TimelineToolbar({
 
       <span className="h-4 w-px bg-hairline" />
 
-      <ToolbarButton title="Marker (M)">
+      <ToolbarButton title="Marker (M)" onClick={onMarker}>
         <MapPin className="size-3" />
       </ToolbarButton>
       <ToolbarButton title="Snap (N)" active={snap} onClick={() => setSnap(!snap)}>

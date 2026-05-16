@@ -4,6 +4,7 @@ import { AbsoluteFill, Img, OffthreadVideo, Sequence } from "remotion";
 import { Film, Loader2 } from "lucide-react";
 import { useEditorStore } from "@/stores/editor-store";
 import { apiClient } from "@/lib/api";
+import { colorToCssFilter } from "@/lib/color-grade";
 import type { Clip, ImageStill, Timeline } from "@/types/timeline";
 
 const FPS = 30;
@@ -33,17 +34,20 @@ function FrameOSComposition({ timeline, assetUrls }: CompositionProps) {
         const fromFrames = Math.max(0, Math.round(clip.start * FPS));
         const durSec = Math.max(0.1, clip.out - clip.in);
         const durFrames = Math.max(1, Math.round(durSec * FPS));
+        const grade = colorToCssFilter(clip.color);
         return (
           <Sequence
             key={clip.id}
             from={fromFrames}
             durationInFrames={durFrames}
           >
-            <OffthreadVideo
-              src={src}
-              startFrom={Math.round(clip.in * FPS)}
-              endAt={Math.round(clip.out * FPS)}
-            />
+            <AbsoluteFill style={grade ? { filter: grade } : undefined}>
+              <OffthreadVideo
+                src={src}
+                startFrom={Math.round(clip.in * FPS)}
+                endAt={Math.round(clip.out * FPS)}
+              />
+            </AbsoluteFill>
           </Sequence>
         );
       })}

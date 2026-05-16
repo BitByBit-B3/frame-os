@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CircleAlert,
   X,
@@ -31,6 +31,9 @@ import { apiClient, type ExportResponse, type HealthStatus } from "@/lib/api";
 import { useEditorStore } from "@/stores/editor-store";
 import { fmtTC } from "@/lib/time";
 import { cn } from "@/lib/utils";
+import type { Clip } from "@/types/timeline";
+
+const clipClipboard: { clips: Clip[] } = { clips: [] };
 
 export function Editor() {
   const [health, setHealth] = useState<HealthStatus | null>(null);
@@ -45,6 +48,21 @@ export function Editor() {
   const setLastExportUrl = useEditorStore((s) => s.setLastExportUrl);
   const pinnedRefs = useEditorStore((s) => s.pinnedRefs);
   const project = useEditorStore((s) => s.project);
+  const activeProjectId = useEditorStore((s) => s.activeProjectId);
+
+  const saveTimerRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!activeProjectId || !timeline) return;
+    if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    saveTimerRef.current = window.setTimeout(() => {
+      void apiClient
+        .saveProjectTimeline(activeProjectId, timeline)
+        .catch(() => {});
+    }, 800);
+    return () => {
+      if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
+    };
+  }, [activeProjectId, timeline]);
 
   useEffect(() => {
     apiClient
@@ -53,6 +71,188 @@ export function Editor() {
       .catch((err: unknown) => {
         setHealthError(err instanceof Error ? err.message : String(err));
       });
+  }, []);
+
+  useEffect(() => {
+    const isEditable = (el: EventTarget | null): boolean => {
+      if (!(el instanceof HTMLElement)) return false;
+      const tag = el.tagName;
+      return (
+        tag === "INPUT" ||
+        tag === "TEXTAREA" ||
+        tag === "SELECT" ||
+        el.isContentEditable
+      );
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isEditable(e.target)) return;
+      const s = useEditorStore.getState();
+      const dur = s.timeline?.duration ?? 0;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        const tracks = s.timeline?.tracks ?? [];
+        for (const t of tracks) {
+          for (const c of t.clips ?? []) {
+            if (s.playhead > c.start && s.playhead < c.start + (c.out - c.in)) {
+              s.splitClipAtPlayhead(c.id);
+              return;
+            }
+          }
+        }
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          s.redo();
+        } else {
+          s.undo();
+        }
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "y") {
+        e.preventDefault();
+        s.redo();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && (e.key === "=" || e.key === "+")) {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("frameos:zoom", { detail: { delta: 0.25 } }));
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === "-") {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("frameos:zoom", { detail: { delta: -0.25 } }));
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key === "0") {
+        e.preventDefault();
+        window.dispatchEvent(new CustomEvent("frameos:zoom", { detail: { absolute: 1 } }));
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if ((e.key === "Backspace" || e.key === "Delete") && s.selectedClipId) {
+        e.preventDefault();
+        if (e.shiftKey) {
+          s.rippleDeleteClip(s.selectedClipId);
+        } else {
+          s.deleteClip(s.selectedClipId);
+        }
+        return;
+      }
+      if (e.key === "v" || e.key === "V") {
+        e.preventDefault();
+        s.setTimelineTool("select");
+        return;
+      }
+      if (e.key === "c" || e.key === "C") {
+        e.preventDefault();
+        s.setTimelineTool("razor");
+        return;
+      }
+      if (e.key === "b" || e.key === "B") {
+        e.preventDefault();
+        s.setTimelineTool("ripple");
+        return;
+      }
+      if (e.key === "y" || e.key === "Y") {
+        e.preventDefault();
+        s.setTimelineTool("slip");
+        return;
+      }
+      if (e.key === "t" || e.key === "T") {
+        e.preventDefault();
+        if (e.shiftKey) {
+          s.addCaptionAtPlayhead();
+        } else {
+          s.setTimelineTool("type");
+        }
+        return;
+      }
+      if (e.key === "m" || e.key === "M") {
+        e.preventDefault();
+        s.addMarkerAtPlayhead();
+        return;
+      }
+      if (e.key === "n" || e.key === "N") {
+        e.preventDefault();
+        s.setTimelineSnap(!s.timelineSnap);
+        return;
+      }
+      if (e.key === "a" || e.key === "A") {
+        const aid = s.activeAssetId;
+        const asset = aid ? s.assets.find((x) => x.id === aid) : null;
+        if (!aid || !asset || !s.timeline) return;
+        e.preventDefault();
+        const videoTrack = s.timeline.tracks.find((t) => t.kind === "video");
+        const lastEnd = (videoTrack?.clips ?? []).reduce(
+          (acc, c) => Math.max(acc, c.start + (c.out - c.in)),
+          0,
+        );
+        const dur = asset.durationSeconds ?? 5;
+        s.addClip({
+          id: `c-${Date.now()}`,
+          source: aid,
+          in: 0,
+          out: dur,
+          start: lastEnd,
+          transform: { crop: "16:9", zoom: 1, track_face: false },
+        });
+        return;
+      }
+      if (e.code === "Space") {
+        e.preventDefault();
+        s.setPlaying(!s.isPlaying);
+        return;
+      }
+      if (e.key === "j" || e.key === "J") {
+        e.preventDefault();
+        s.setPlayhead(Math.max(0, s.playhead - 5));
+        return;
+      }
+      if (e.key === "k" || e.key === "K") {
+        e.preventDefault();
+        s.setPlaying(false);
+        return;
+      }
+      if (e.key === "l" || e.key === "L") {
+        e.preventDefault();
+        s.setPlayhead(Math.min(dur, s.playhead + 5));
+        return;
+      }
+      if (e.key === "ArrowLeft") {
+        e.preventDefault();
+        s.setPlayhead(Math.max(0, s.playhead - (e.shiftKey ? 1 : 1 / 30)));
+        return;
+      }
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        s.setPlayhead(Math.min(dur, s.playhead + (e.shiftKey ? 1 : 1 / 30)));
+        return;
+      }
+      if (e.key === "Home") {
+        e.preventDefault();
+        s.setPlayhead(0);
+        return;
+      }
+      if (e.key === "End") {
+        e.preventDefault();
+        s.setPlayhead(dur);
+        return;
+      }
+      if (e.key === "i" || e.key === "I") {
+        e.preventDefault();
+        s.setInPoint(s.playhead);
+        return;
+      }
+      if (e.key === "o" || e.key === "O") {
+        e.preventDefault();
+        s.setOutPoint(s.playhead);
+        return;
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
   async function onExport(): Promise<void> {
@@ -193,8 +393,9 @@ function EditStage() {
   const timeline = useEditorStore((s) => s.timeline);
   const project = useEditorStore((s) => s.project);
   const pinRef = useEditorStore((s) => s.pinRef);
+  const monitorView = useEditorStore((s) => s.monitorView);
+  const setMonitorView = useEditorStore((s) => s.setMonitorView);
   const hasTimeline = Boolean(timeline && timeline.tracks.length > 0);
-  const useRichMonitors = Boolean(activeAssetId && hasTimeline);
   const programLabel = project?.name ?? "program";
   const sourceLabel = (assets.find((a) => a.id === activeAssetId)?.filename ?? "no source").replace(
     /\.[^.]+$/,
@@ -214,21 +415,35 @@ function EditStage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="flex h-[26px] shrink-0 items-center gap-0 border-b border-hairline bg-panel px-1">
-        <PanelTab>
+        <PanelTab
+          active={monitorView === "source"}
+          onClick={() => setMonitorView("source")}
+        >
           <Film className="size-3" />
           Source
           <span className="ml-1 text-fg-subtle">{sourceLabel}</span>
         </PanelTab>
-        <PanelTab active>
+        <PanelTab
+          active={monitorView === "program" || monitorView === "split"}
+          onClick={() =>
+            setMonitorView(monitorView === "program" ? "split" : "program")
+          }
+        >
           <Play className="size-3" fill="currentColor" />
           Program
           <span className="ml-1 text-fg-subtle">{programLabel}</span>
         </PanelTab>
-        <PanelTab>
+        <PanelTab
+          active={monitorView === "effects"}
+          onClick={() => setMonitorView("effects")}
+        >
           <Layers className="size-3" />
           Effect Controls
         </PanelTab>
-        <PanelTab>
+        <PanelTab
+          active={monitorView === "scopes"}
+          onClick={() => setMonitorView("scopes")}
+        >
           <ImageIcon className="size-3" />
           Scopes
         </PanelTab>
@@ -241,7 +456,27 @@ function EditStage() {
         </TBtn>
       </div>
 
-      {useRichMonitors ? (
+      {!hasTimeline ? (
+        <div className="min-h-0 flex-1">
+          <Preview />
+        </div>
+      ) : monitorView === "effects" ? (
+        <div className="min-h-0 flex-1 bg-panel">
+          <Inspector />
+        </div>
+      ) : monitorView === "scopes" ? (
+        <div className="min-h-0 flex-1">
+          <ScopesPanel />
+        </div>
+      ) : monitorView === "source" ? (
+        <div className="min-h-0 flex-1">
+          <SourceMonitor />
+        </div>
+      ) : monitorView === "program" ? (
+        <div className="min-h-0 flex-1">
+          <ProgramMonitor onPinMoment={handlePinMoment} />
+        </div>
+      ) : (
         <div
           className="grid min-h-0 flex-1 gap-px"
           style={{ gridTemplateColumns: "1fr 1fr", background: "var(--hairline)" }}
@@ -249,13 +484,81 @@ function EditStage() {
           <SourceMonitor />
           <ProgramMonitor onPinMoment={handlePinMoment} />
         </div>
-      ) : (
-        <div className="min-h-0 flex-1">
-          <Preview />
-        </div>
       )}
 
       <Transport />
+    </div>
+  );
+}
+
+function ScopesPanel() {
+  const timeline = useEditorStore((s) => s.timeline);
+  const assets = useEditorStore((s) => s.assets);
+  const activeAssetId = useEditorStore((s) => s.activeAssetId);
+  const playhead = useEditorStore((s) => s.playhead);
+  const active = assets.find((a) => a.id === activeAssetId) ?? null;
+  const totalClips = (timeline?.tracks ?? []).reduce(
+    (n, t) => n + (t.clips?.length ?? 0),
+    0,
+  );
+  const totalCaptions = (timeline?.tracks ?? []).reduce(
+    (n, t) => n + (t.captions?.length ?? 0),
+    0,
+  );
+  const aspect = timeline?.metadata.target_aspect ?? "16:9";
+  return (
+    <div className="flex h-full flex-col gap-3 bg-[#0a0a0c] p-4 text-[11px] text-fg-default">
+      <div className="text-[10px] font-semibold uppercase tracking-wider text-fg-muted">
+        Scopes . {project_clipsLabel(totalClips, totalCaptions)}
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <ScopeCard title="Project">
+          <KV k="aspect" v={aspect} />
+          <KV k="duration" v={`${(timeline?.duration ?? 0).toFixed(2)}s`} />
+          <KV k="playhead" v={`${playhead.toFixed(2)}s`} />
+          <KV k="clips" v={String(totalClips)} />
+          <KV k="captions" v={String(totalCaptions)} />
+          <KV k="tracks" v={String(timeline?.tracks.length ?? 0)} />
+        </ScopeCard>
+        <ScopeCard title="Active source">
+          <KV k="file" v={active?.filename ?? "-"} />
+          <KV k="kind" v={active?.kind ?? "-"} />
+          <KV k="type" v={active?.contentType ?? "-"} />
+          <KV
+            k="size"
+            v={active ? `${(active.sizeBytes / (1024 * 1024)).toFixed(2)} MB` : "-"}
+          />
+          <KV
+            k="duration"
+            v={active?.durationSeconds != null ? `${active.durationSeconds.toFixed(2)}s` : "-"}
+          />
+          <KV k="signed" v={active?.signedUrl ? "yes" : "no"} />
+        </ScopeCard>
+      </div>
+    </div>
+  );
+}
+
+function project_clipsLabel(clips: number, captions: number): string {
+  return `${clips} clips . ${captions} captions`;
+}
+
+function ScopeCard({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="rounded-sm border border-hairline bg-panel-2 p-3">
+      <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-fg-muted">
+        {title}
+      </div>
+      <div className="flex flex-col gap-1">{children}</div>
+    </div>
+  );
+}
+
+function KV({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 font-mono text-[10.5px]">
+      <span className="text-fg-subtle">{k}</span>
+      <span className="truncate text-fg-default">{v}</span>
     </div>
   );
 }

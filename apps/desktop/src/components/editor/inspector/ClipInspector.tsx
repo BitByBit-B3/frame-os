@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Scissors, Diff, Trash2, Plus, Pin } from "lucide-react";
-import type { Clip } from "@/types/timeline";
+import type { Clip, TransitionKind } from "@/types/timeline";
 import { useEditorStore } from "@/stores/editor-store";
 import { ClipThumb } from "@/components/atoms/ClipThumb";
 import { Switch } from "@/components/atoms/Switch";
@@ -8,6 +8,14 @@ import { Section } from "./Section";
 import { SliderRow } from "./SliderRow";
 import { ClipAITools } from "./ClipAITools";
 import { fmtTC, fmtTime } from "@/lib/time";
+
+const TRANSITION_OPTIONS: ReadonlyArray<{ value: TransitionKind; label: string }> = [
+  { value: "cut", label: "Cut" },
+  { value: "dissolve", label: "Dissolve" },
+  { value: "dip-to-black", label: "Dip to black" },
+  { value: "push", label: "Push" },
+  { value: "wipe", label: "Wipe" },
+];
 
 interface ClipInspectorProps {
   clip: Clip;
@@ -55,7 +63,16 @@ export function ClipInspector({ clip }: ClipInspectorProps) {
   const splitClipAtPlayhead = useEditorStore((s) => s.splitClipAtPlayhead);
   const rippleDeleteClip = useEditorStore((s) => s.rippleDeleteClip);
   const updateClipTransform = useEditorStore((s) => s.updateClipTransform);
+  const updateClipProperties = useEditorStore((s) => s.updateClipProperties);
+  const setClipTransition = useEditorStore((s) => s.setClipTransition);
   const pinRef = useEditorStore((s) => s.pinRef);
+
+  const clipVolumePct = Math.round((clip.volume ?? 1) * 100);
+  const clipOpacityPct = Math.round((clip.opacity ?? 1) * 100);
+  const clipSpeedPct = Math.round((clip.speed ?? 1) * 100);
+
+  const transitionIn = clip.transition_in ?? "cut";
+  const transitionOut = clip.transition_out ?? "cut";
   const [vals, setVals] = useState<TransformState>(() => transformStateForClip(clip));
 
   useEffect(() => {
@@ -185,6 +202,39 @@ export function ClipInspector({ clip }: ClipInspectorProps) {
         </Row>
       </Section>
 
+      <Section title="Properties">
+        <SliderRow
+          label="Volume"
+          value={clipVolumePct}
+          onChange={(v) =>
+            updateClipProperties(clip.id, { volume: Math.max(0, Math.min(1, v / 100)) })
+          }
+          min={0}
+          max={100}
+          unit="%"
+        />
+        <SliderRow
+          label="Opacity"
+          value={clipOpacityPct}
+          onChange={(v) =>
+            updateClipProperties(clip.id, { opacity: Math.max(0, Math.min(1, v / 100)) })
+          }
+          min={0}
+          max={100}
+          unit="%"
+        />
+        <SliderRow
+          label="Speed"
+          value={clipSpeedPct}
+          onChange={(v) =>
+            updateClipProperties(clip.id, { speed: Math.max(0.25, Math.min(4, v / 100)) })
+          }
+          min={25}
+          max={400}
+          unit="%"
+        />
+      </Section>
+
       <Section title="Trim">
         <Row label="In">
           <span className="font-mono text-[10.5px]">{fmtTC(clip.in)}</span>
@@ -194,6 +244,41 @@ export function ClipInspector({ clip }: ClipInspectorProps) {
         </Row>
         <Row label="Length">
           <span className="font-mono text-[10.5px]">{fmtTime(duration)}</span>
+        </Row>
+      </Section>
+
+      <Section title="Transitions">
+        <Row label="In edge">
+          <select
+            aria-label="Transition in"
+            value={transitionIn}
+            onChange={(e) =>
+              setClipTransition(clip.id, "in", e.target.value as TransitionKind)
+            }
+            className="h-[18px] cursor-pointer rounded-sm bg-panel-2 px-1 font-mono text-[10px] text-fg-default hover:bg-panel-3"
+          >
+            {TRANSITION_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
+        </Row>
+        <Row label="Out edge">
+          <select
+            aria-label="Transition out"
+            value={transitionOut}
+            onChange={(e) =>
+              setClipTransition(clip.id, "out", e.target.value as TransitionKind)
+            }
+            className="h-[18px] cursor-pointer rounded-sm bg-panel-2 px-1 font-mono text-[10px] text-fg-default hover:bg-panel-3"
+          >
+            {TRANSITION_OPTIONS.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label}
+              </option>
+            ))}
+          </select>
         </Row>
       </Section>
 
