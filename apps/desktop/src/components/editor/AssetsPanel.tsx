@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from "react";
 import { useDropzone } from "react-dropzone";
-import { Upload, Video, CircleAlert, Loader2 } from "lucide-react";
+import { Upload, Video, CircleAlert, Loader2, RefreshCw } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiClient } from "@/lib/api";
 import { useEditorStore, type Asset } from "@/stores/editor-store";
@@ -12,18 +12,36 @@ export function AssetsPanel() {
   const updateAsset = useEditorStore((s) => s.updateAsset);
   const setActiveAsset = useEditorStore((s) => s.setActiveAsset);
 
-  useEffect(() => {
-    apiClient
-      .listAssets()
-      .then((existing) => {
-        for (const a of existing) {
-          if (!assets.some((local) => local.id === a.asset_id)) {
-            addAsset(toAsset(a, "ready"));
-          }
+  const refreshAssets = useCallback(async () => {
+    try {
+      const existing = await apiClient.listAssets();
+      const localById = new Map(
+        useEditorStore.getState().assets.map((a) => [a.id, a]),
+      );
+      for (const a of existing) {
+        const fresh: Partial<Asset> = {
+          filename: a.filename,
+          sizeBytes: a.size_bytes,
+          signedUrl: a.signed_url,
+          geminiFileName: a.gemini_file_name,
+          durationSeconds: a.duration_seconds,
+          contentType: a.content_type,
+          status: "ready",
+        };
+        if (localById.has(a.asset_id)) {
+          updateAsset(a.asset_id, fresh);
+        } else {
+          addAsset(toAsset(a, "ready"));
         }
-      })
-      .catch(() => {});
-  }, []);
+      }
+    } catch {
+      /* ignore */
+    }
+  }, [addAsset, updateAsset]);
+
+  useEffect(() => {
+    void refreshAssets();
+  }, [refreshAssets]);
 
   const onDrop = useCallback(
     async (files: File[]) => {
@@ -70,9 +88,20 @@ export function AssetsPanel() {
 
   return (
     <div className="flex h-full flex-col gap-3 p-3">
-      <h2 className="text-xs font-medium uppercase tracking-wide text-on-surface-variant">
-        Assets
-      </h2>
+      <div className="flex items-center justify-between">
+        <h2 className="text-xs font-medium uppercase tracking-wide text-on-surface-variant">
+          Assets
+        </h2>
+        <button
+          type="button"
+          onClick={() => void refreshAssets()}
+          className="rounded-sm p-1 text-on-surface-variant transition-colors hover:bg-surface-variant"
+          aria-label="refresh assets"
+          title="refresh asset URLs"
+        >
+          <RefreshCw className="size-3" />
+        </button>
+      </div>
 
       <div
         {...getRootProps()}
