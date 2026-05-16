@@ -35,3 +35,7 @@ apps/*/out/
 .idea/
 .vscode/
 *.swp
+
+# Playwright
+apps/desktop/test-results/
+apps/desktop/playwright-report/

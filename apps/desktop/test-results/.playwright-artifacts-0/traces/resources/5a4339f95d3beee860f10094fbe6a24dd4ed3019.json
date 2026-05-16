@@ -1,1 +1,0 @@
-{"default":"gemini","providers":[{"name":"gemini","available":false,"supports_video":true,"default_models":{"text":"gemini-2.5-flash","embed":"text-embedding-004","vision":"gemini-2.5-pro"}},{"name":"local","available":true,"supports_video":false,"default_models":{"text":"llama3.2:3b","embed":"nomic-embed-text","vision":"gemma3:4b"}}]}
