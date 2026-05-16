@@ -130,13 +130,95 @@ export function Editor() {
         window.dispatchEvent(new CustomEvent("frameos:zoom", { detail: { absolute: 1 } }));
         return;
       }
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if ((e.key === "Backspace" || e.key === "Delete") && s.selectedClipId) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "a") {
         e.preventDefault();
-        if (e.shiftKey) {
-          s.rippleDeleteClip(s.selectedClipId);
-        } else {
-          s.deleteClip(s.selectedClipId);
+        const videoTrack = s.timeline?.tracks.find((t) => t.kind === "video");
+        const ids = (videoTrack?.clips ?? []).map((c) => c.id);
+        s.selectClips(ids);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "c") {
+        e.preventDefault();
+        const ids = s.selectedClipIds.length > 0
+          ? s.selectedClipIds
+          : (s.selectedClipId ? [s.selectedClipId] : []);
+        if (ids.length === 0) return;
+        const all: Clip[] = [];
+        for (const t of s.timeline?.tracks ?? []) {
+          for (const c of t.clips ?? []) {
+            if (ids.includes(c.id)) all.push(c);
+          }
+        }
+        clipClipboard.clips = all.map((c) => ({ ...c }));
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "v") {
+        e.preventDefault();
+        if (clipClipboard.clips.length === 0 || !s.timeline) return;
+        const sorted = [...clipClipboard.clips].sort((a, b) => a.start - b.start);
+        const baseStart = sorted[0]?.start ?? 0;
+        const newIds: string[] = [];
+        const stamp = Date.now();
+        sorted.forEach((c, i) => {
+          const offset = c.start - baseStart;
+          const newId = `c-${stamp}-${i}`;
+          newIds.push(newId);
+          s.addClip({
+            ...c,
+            id: newId,
+            start: s.playhead + offset,
+          });
+        });
+        s.selectClips(newIds);
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "d") {
+        e.preventDefault();
+        const ids = s.selectedClipIds.length > 0
+          ? s.selectedClipIds
+          : (s.selectedClipId ? [s.selectedClipId] : []);
+        if (ids.length === 0 || !s.timeline) return;
+        const selected: Clip[] = [];
+        for (const t of s.timeline.tracks) {
+          for (const c of t.clips ?? []) {
+            if (ids.includes(c.id)) selected.push(c);
+          }
+        }
+        if (selected.length === 0) return;
+        const sorted = [...selected].sort((a, b) => a.start - b.start);
+        const newIds: string[] = [];
+        const stamp = Date.now();
+        sorted.forEach((c, i) => {
+          const dur = c.out - c.in;
+          const newId = `c-${stamp}-${i}`;
+          newIds.push(newId);
+          s.addClip({
+            ...c,
+            id: newId,
+            start: c.start + dur,
+          });
+        });
+        s.selectClips(newIds);
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (
+        (e.key === "Backspace" || e.key === "Delete") &&
+        (s.selectedClipIds.length > 0 || s.selectedClipId)
+      ) {
+        e.preventDefault();
+        const targets =
+          s.selectedClipIds.length > 0
+            ? [...s.selectedClipIds]
+            : s.selectedClipId
+              ? [s.selectedClipId]
+              : [];
+        for (const id of targets) {
+          if (e.shiftKey) {
+            useEditorStore.getState().rippleDeleteClip(id);
+          } else {
+            useEditorStore.getState().deleteClip(id);
+          }
         }
         return;
       }

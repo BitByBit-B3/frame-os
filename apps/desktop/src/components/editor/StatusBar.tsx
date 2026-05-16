@@ -18,7 +18,7 @@ export function StatusBar({
   savedLabel = "-",
 }: StatusBarProps) {
   const playhead = useEditorStore((s) => s.playhead);
-  const selectedClipId = useEditorStore((s) => s.selectedClipId);
+  const selectedClipIds = useEditorStore((s) => s.selectedClipIds);
   const timeline = useEditorStore((s) => s.timeline);
   const provider = useEditorStore((s) => s.provider);
   const providerLabel = provider === "gemini" ? "Gemini" : "Local";
@@ -31,7 +31,11 @@ export function StatusBar({
       <span className="text-fg-strong">{fmtTC(playhead)}</span>
       <Sep />
       <span>
-        {selectedClipId ? "1 clip" : "0 clips"} · {trackLabel}
+        {selectedClipIds.length === 1
+          ? "1 clip"
+          : selectedClipIds.length > 1
+            ? `${selectedClipIds.length} clips`
+            : "0 clips"} · {trackLabel}
       </span>
       <Sep />
       <span>Snap on</span>

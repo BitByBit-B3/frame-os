@@ -269,6 +269,7 @@ export function Timeline() {
             selectedClipId={selectedClipId}
             onSelect={handleClipClick}
             onMoveClip={updateClipStart}
+            onTrimClip={trimClip}
             snap={snap}
           />
         ))}
@@ -296,6 +297,75 @@ export function Timeline() {
           headerWidth={HEADER_W}
           clips={videoClips}
         />
+      )}
+    </div>
+  );
+}
+
+interface AddTrackControlProps {
+  headerWidth: number;
+  onAdd: (kind: TrackKind) => void;
+}
+
+function AddTrackControl({ headerWidth, onAdd }: AddTrackControlProps) {
+  const [open, setOpen] = useState(false);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => {
+      if (!wrapRef.current) return;
+      if (!wrapRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    window.addEventListener("mousedown", onDown);
+    return () => window.removeEventListener("mousedown", onDown);
+  }, [open]);
+
+  const choose = (kind: TrackKind) => {
+    onAdd(kind);
+    setOpen(false);
+  };
+
+  const options: { label: string; kind: TrackKind }[] = [
+    { label: "Video", kind: "video" },
+    { label: "Caption", kind: "captions" },
+    { label: "Audio", kind: "audio" },
+    { label: "Music", kind: "music" },
+  ];
+
+  return (
+    <div ref={wrapRef} className="relative flex h-7 border-b border-hairline-soft">
+      <div
+        className="flex shrink-0 items-center border-r border-hairline bg-panel"
+        style={{ width: headerWidth }}
+      >
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex h-full w-full items-center gap-1 px-2 text-[10px] text-fg-subtle transition-colors hover:bg-panel-2 hover:text-fg-default"
+          title="Add track"
+        >
+          <Plus className="size-3" />
+          <span>Add track</span>
+        </button>
+      </div>
+      <div className="flex-1 border-l border-hairline" />
+      {open && (
+        <div
+          className="absolute left-2 z-[6] flex flex-col rounded-md border border-hairline bg-panel-2 py-1 shadow-lg"
+          style={{ top: 28, minWidth: 132 }}
+        >
+          {options.map((o) => (
+            <button
+              key={o.kind}
+              type="button"
+              onClick={() => choose(o.kind)}
+              className="px-3 py-1.5 text-left text-[11px] text-fg-default transition-colors hover:bg-panel-3 hover:text-fg-strong"
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
       )}
     </div>
   );

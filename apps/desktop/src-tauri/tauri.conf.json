@@ -20,24 +20,11 @@
         "resizable": true,
         "fullscreen": false,
         "theme": "Dark",
-        "decorations": true,
-        "transparent": false,
-        "titleBarStyle": "Visible",
-        "acceptFirstMouse": true,
-        "focus": true,
-        "shadow": true,
-        "alwaysOnTop": false,
-        "hiddenTitle": false,
-        "fileDropEnabled": true,
-        "visible": true
+        "shadow": true
       }
     ],
     "security": {
-      "csp": null,
-      "assetProtocol": {
-        "enable": true,
-        "scope": ["**"]
-      }
+      "csp": null
     }
   },
   "bundle": {
