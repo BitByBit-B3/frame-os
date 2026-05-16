@@ -1,0 +1,161 @@
+import tempfile
+import uuid
+from pathlib import Path
+
+import structlog
+from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
+from qdrant_client.http.models import PointStruct
+
+from app.core import embeddings, frames, whisper
+from app.core.qdrant import ensure_collection, get_qdrant
+from app.core.registry import get_asset
+from app.core.storage import storage
+
+log = structlog.get_logger()
+router = APIRouter(prefix="/index", tags=["index"])
+
+
+class IndexRequest(BaseModel):
+    asset_id: str
+    frame_interval_seconds: float = 5.0
+
+
+class IndexedItem(BaseModel):
+    kind: str
+    timestamp: float
+    text: str
+
+
+class IndexResponse(BaseModel):
+    asset_id: str
+    frames_indexed: int
+    transcript_segments_indexed: int
+    duration_seconds: float
+    sample: list[IndexedItem]
+
+
+def _segment_transcript(words: list[whisper.Word], chunk_seconds: float = 6.0) -> list[tuple[float, float, str]]:
+    if not words:
+        return []
+    chunks: list[tuple[float, float, str]] = []
+    current_start = words[0].start
+    current_end = words[0].end
+    current_text: list[str] = [words[0].text]
+    for w in words[1:]:
+        if w.end - current_start > chunk_seconds:
+            chunks.append((current_start, current_end, " ".join(current_text)))
+            current_start = w.start
+            current_text = [w.text]
+        else:
+            current_text.append(w.text)
+        current_end = w.end
+    if current_text:
+        chunks.append((current_start, current_end, " ".join(current_text)))
+    return chunks
+
+
+@router.post("", response_model=IndexResponse)
+async def index_asset(request: IndexRequest) -> IndexResponse:
+    record = get_asset(request.asset_id)
+    if record is None:
+        raise HTTPException(404, f"asset {request.asset_id} not found")
+
+    log.info("frameos.index.starting", asset_id=request.asset_id)
+
+    source_bytes = await storage.get_object(record.s3_key)
+    suffix = Path(record.filename).suffix or ".mp4"
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+        tmp.write(source_bytes)
+        source_path = tmp.name
+
+    qdrant = get_qdrant()
+    await ensure_collection(qdrant)
+
+    frame_pairs = await frames.async_extract_frames(
+        source_path, interval_seconds=request.frame_interval_seconds
+    )
+    log.info("frameos.index.frames_extracted", count=len(frame_pairs))
+
+    transcription = await whisper.transcribe(source_path)
+    segments = _segment_transcript(transcription.words)
+    log.info(
+        "frameos.index.transcript_segmented",
+        words=len(transcription.words),
+        segments=len(segments),
+    )
+
+    points: list[PointStruct] = []
+    sample: list[IndexedItem] = []
+
+    for timestamp, frame_path in frame_pairs:
+        try:
+            description = await embeddings.describe_frame(frame_path)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("frameos.index.describe_failed", t=timestamp, error=str(exc))
+            continue
+        try:
+            vector = await embeddings.embed_text(description)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("frameos.index.embed_failed", t=timestamp, error=str(exc))
+            continue
+        if not vector:
+            continue
+        points.append(
+            PointStruct(
+                id=str(uuid.uuid4()),
+                vector=vector,
+                payload={
+                    "asset_id": request.asset_id,
+                    "timestamp": float(timestamp),
+                    "kind": "frame",
+                    "text": description,
+                },
+            )
+        )
+        if len(sample) < 5:
+            sample.append(IndexedItem(kind="frame", timestamp=timestamp, text=description))
+
+    for start, end, text in segments:
+        try:
+            vector = await embeddings.embed_text(text)
+        except Exception as exc:  # noqa: BLE001
+            log.warning("frameos.index.transcript_embed_failed", t=start, error=str(exc))
+            continue
+        if not vector:
+            continue
+        points.append(
+            PointStruct(
+                id=str(uuid.uuid4()),
+                vector=vector,
+                payload={
+                    "asset_id": request.asset_id,
+                    "timestamp": float(start),
+                    "end": float(end),
+                    "kind": "transcript",
+                    "text": text,
+                },
+            )
+        )
+        if len([s for s in sample if s.kind == "transcript"]) < 5:
+            sample.append(IndexedItem(kind="transcript", timestamp=start, text=text))
+
+    if points:
+        await qdrant.upsert(collection_name="frameos", points=points, wait=True)
+
+    log.info(
+        "frameos.index.done",
+        asset_id=request.asset_id,
+        points=len(points),
+    )
+
+    frame_count = sum(1 for p in points if p.payload and p.payload.get("kind") == "frame")
+    transcript_count = sum(1 for p in points if p.payload and p.payload.get("kind") == "transcript")
+
+    return IndexResponse(
+        asset_id=request.asset_id,
+        frames_indexed=frame_count,
+        transcript_segments_indexed=transcript_count,
+        duration_seconds=transcription.duration,
+        sample=sample,
+    )

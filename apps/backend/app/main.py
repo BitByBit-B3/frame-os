@@ -6,7 +6,18 @@ import structlog
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import analysis, assets, auto_edit, chat, export, health, providers, transcribe
+from app.api import (
+    analysis,
+    assets,
+    auto_edit,
+    chat,
+    export,
+    health,
+    index_video,
+    providers,
+    search,
+    transcribe,
+)
 from app.core.registry import AssetRecord, register_asset
 from app.core.settings import settings
 from app.core.storage import storage
@@ -77,6 +88,8 @@ app.include_router(auto_edit.router)
 app.include_router(chat.router)
 app.include_router(export.router)
 app.include_router(transcribe.router)
+app.include_router(index_video.router)
+app.include_router(search.router)
 
 
 @app.get("/")

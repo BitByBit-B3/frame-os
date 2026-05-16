@@ -1,9 +1,10 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useDropzone } from "react-dropzone";
-import { Upload, Video, CircleAlert, Loader2, RefreshCw } from "lucide-react";
+import { Upload, Video, CircleAlert, Loader2, RefreshCw, Database } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiClient } from "@/lib/api";
 import { useEditorStore, type Asset } from "@/stores/editor-store";
+import { SearchPanel } from "./SearchPanel";
 
 export function AssetsPanel() {
   const assets = useEditorStore((s) => s.assets);
@@ -11,6 +12,8 @@ export function AssetsPanel() {
   const addAsset = useEditorStore((s) => s.addAsset);
   const updateAsset = useEditorStore((s) => s.updateAsset);
   const setActiveAsset = useEditorStore((s) => s.setActiveAsset);
+  const [indexing, setIndexing] = useState<Record<string, boolean>>({});
+  const [indexed, setIndexed] = useState<Record<string, boolean>>({});
 
   const refreshAssets = useCallback(async () => {
     try {
@@ -124,32 +127,63 @@ export function AssetsPanel() {
           <p className="px-2 text-xs text-on-surface-variant/60">no assets yet</p>
         ) : (
           assets.map((asset) => (
-            <button
+            <div
               key={asset.id}
-              type="button"
-              onClick={() => asset.status === "ready" && setActiveAsset(asset.id)}
               className={cn(
-                "flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs transition-colors",
+                "flex items-center gap-1 rounded-sm pl-2 pr-1 py-1 text-xs transition-colors",
                 asset.id === activeAssetId
                   ? "bg-primary-container/40 text-on-primary-container"
-                  : "bg-surface-container-high hover:bg-surface-variant",
+                  : "bg-surface-container-high",
               )}
             >
-              {asset.status === "uploading" ? (
-                <Loader2 className="size-3 shrink-0 animate-spin text-on-surface-variant" />
-              ) : asset.status === "failed" ? (
-                <CircleAlert className="size-3 shrink-0 text-error" />
-              ) : (
-                <Video className="size-3 shrink-0 text-on-surface-variant" />
-              )}
-              <span className="truncate font-mono">{asset.filename}</span>
-              <span className="ml-auto text-on-surface-variant/60">
-                {asset.status}
-              </span>
-            </button>
+              <button
+                type="button"
+                onClick={() => asset.status === "ready" && setActiveAsset(asset.id)}
+                className="flex min-w-0 flex-1 items-center gap-2 text-left"
+              >
+                {asset.status === "uploading" ? (
+                  <Loader2 className="size-3 shrink-0 animate-spin text-on-surface-variant" />
+                ) : asset.status === "failed" ? (
+                  <CircleAlert className="size-3 shrink-0 text-error" />
+                ) : (
+                  <Video className="size-3 shrink-0 text-on-surface-variant" />
+                )}
+                <span className="truncate font-mono">{asset.filename}</span>
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (indexing[asset.id]) return;
+                  setIndexing((p) => ({ ...p, [asset.id]: true }));
+                  try {
+                    await apiClient.indexAsset(asset.id);
+                    setIndexed((p) => ({ ...p, [asset.id]: true }));
+                  } catch (err) {
+                    console.error("index failed", err);
+                  } finally {
+                    setIndexing((p) => ({ ...p, [asset.id]: false }));
+                  }
+                }}
+                disabled={asset.status !== "ready"}
+                title={indexed[asset.id] ? "re-index" : "index frames + transcript for search"}
+                className={cn(
+                  "rounded-sm p-1 transition-colors hover:bg-surface-variant",
+                  indexed[asset.id] && "text-accent-strong",
+                  asset.status !== "ready" && "opacity-30",
+                )}
+              >
+                {indexing[asset.id] ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <Database className="size-3" />
+                )}
+              </button>
+            </div>
           ))
         )}
       </div>
+
+      <SearchPanel />
     </div>
   );
 }

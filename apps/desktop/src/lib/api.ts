@@ -76,8 +76,36 @@ const ExportResponseSchema = z.object({
   signed_url: z.string(),
   duration_seconds: z.number(),
   clip_count: z.number(),
+  caption_count: z.number().optional(),
 });
 export type ExportResponse = z.infer<typeof ExportResponseSchema>;
+
+const IndexResponseSchema = z.object({
+  asset_id: z.string(),
+  frames_indexed: z.number(),
+  transcript_segments_indexed: z.number(),
+  duration_seconds: z.number(),
+  sample: z.array(
+    z.object({ kind: z.string(), timestamp: z.number(), text: z.string() }),
+  ),
+});
+export type IndexResponse = z.infer<typeof IndexResponseSchema>;
+
+const SearchHitSchema = z.object({
+  asset_id: z.string(),
+  timestamp: z.number(),
+  end: z.number().nullable(),
+  kind: z.string(),
+  text: z.string(),
+  score: z.number(),
+});
+export type SearchHit = z.infer<typeof SearchHitSchema>;
+
+const SearchResponseSchema = z.object({
+  query: z.string(),
+  hits: z.array(SearchHitSchema),
+});
+export type SearchResponse = z.infer<typeof SearchResponseSchema>;
 
 function authHeaders(): Record<string, string> {
   return { "X-LLM-Provider": useEditorStore.getState().provider };
@@ -220,5 +248,17 @@ export const apiClient = {
     postJSON("/auto-edit", { asset_id: assetId, goal }, AutoEditResponseSchema),
   exportTimeline: (assetId: string, timeline: unknown) =>
     postJSON("/export", { asset_id: assetId, timeline }, ExportResponseSchema),
+  indexAsset: (assetId: string, frameIntervalSeconds = 5.0) =>
+    postJSON(
+      "/index",
+      { asset_id: assetId, frame_interval_seconds: frameIntervalSeconds },
+      IndexResponseSchema,
+    ),
+  search: (query: string, assetId?: string | null, limit = 10) =>
+    postJSON(
+      "/search",
+      { query, asset_id: assetId ?? null, limit },
+      SearchResponseSchema,
+    ),
   streamChat,
 };
