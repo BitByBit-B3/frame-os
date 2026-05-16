@@ -277,6 +277,13 @@ export function ColorMode() {
                     playsInline
                     preload="auto"
                     className="absolute inset-0 size-full bg-black object-contain"
+                    onLoadedMetadata={(e) => {
+                      try {
+                        e.currentTarget.currentTime = previewSeek;
+                      } catch {
+                        // ignore
+                      }
+                    }}
                   />
                   <div className="absolute inset-y-0 left-1/2 right-0 overflow-hidden">
                     <video
@@ -292,6 +299,13 @@ export function ColorMode() {
                         right: 0,
                         left: "-100%",
                         filter: previewFilter,
+                      }}
+                      onLoadedMetadata={(e) => {
+                        try {
+                          e.currentTarget.currentTime = previewSeek;
+                        } catch {
+                          // ignore
+                        }
                       }}
                     />
                   </div>
