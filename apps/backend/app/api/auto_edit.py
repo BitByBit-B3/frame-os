@@ -68,8 +68,22 @@ async def auto_edit(
             )
 
     log.info("frameos.auto_edit.stub_mode", asset_id=request.asset_id)
-    timeline = _stub_timeline(request.asset_id, analysis)
+    transcript_rows = await _fetch_transcript_for_stub(request.asset_id)
+    timeline = _stub_timeline(request.asset_id, analysis, transcript_rows)
     return AutoEditResponse(timeline=timeline, analysis=analysis, stubbed=True)
+
+
+async def _fetch_transcript_for_stub(asset_id: str) -> list[tuple[float, float, str]]:
+    from app.api.analysis import _fetch_transcript_segments
+    try:
+        return await _fetch_transcript_segments(asset_id)
+    except Exception as exc:  # noqa: BLE001
+        log.warning(
+            "frameos.auto_edit.transcript_fetch_failed",
+            asset_id=asset_id,
+            error=str(exc),
+        )
+        return []
 
 
 async def _gemini_timeline(goal: str, analysis: Analysis) -> Timeline:
@@ -122,7 +136,11 @@ def _image_timeline(asset_id: str, analysis: Analysis) -> Timeline:
     )
 
 
-def _stub_timeline(asset_id: str, analysis: Analysis) -> Timeline:
+def _stub_timeline(
+    asset_id: str,
+    analysis: Analysis,
+    transcript_rows: list[tuple[float, float, str]] | None = None,
+) -> Timeline:
     top = sorted(analysis.segments, key=lambda s: s.virality_score, reverse=True)[:5]
     top.sort(key=lambda s: s.start_seconds)
 
@@ -130,6 +148,7 @@ def _stub_timeline(asset_id: str, analysis: Analysis) -> Timeline:
     captions: list[Caption] = []
     broll: list[BRollSlot] = []
     cursor = 0.0
+    transcript_rows = transcript_rows or []
     for i, seg in enumerate(top):
         seg_dur = max(0.5, seg.end_seconds - seg.start_seconds)
         clips.append(
@@ -141,14 +160,35 @@ def _stub_timeline(asset_id: str, analysis: Analysis) -> Timeline:
                 transform=ClipTransform(crop="16:9"),
             )
         )
-        captions.append(
-            Caption(
-                text=seg.label,
-                start=cursor,
-                end=cursor + seg_dur,
-                style="default",
+
+        clip_captions = [
+            (t_start, t_end, t_text)
+            for t_start, t_end, t_text in transcript_rows
+            if t_end > seg.start_seconds and t_start < seg.end_seconds and t_text
+        ]
+        if clip_captions:
+            for t_start, t_end, t_text in clip_captions:
+                start_in_clip = max(0.0, t_start - seg.start_seconds)
+                end_in_clip = min(seg_dur, t_end - seg.start_seconds)
+                if end_in_clip <= start_in_clip:
+                    continue
+                captions.append(
+                    Caption(
+                        text=t_text,
+                        start=cursor + start_in_clip,
+                        end=cursor + end_in_clip,
+                        style="default",
+                    )
+                )
+        else:
+            captions.append(
+                Caption(
+                    text=seg.label,
+                    start=cursor,
+                    end=cursor + seg_dur,
+                    style="default",
+                )
             )
-        )
         broll_keyword = seg.b_roll_keywords[0] if seg.b_roll_keywords else seg.label
         broll_offset = min(1.0, seg_dur * 0.25)
         broll_duration = max(0.5, min(2.0, seg_dur - broll_offset))

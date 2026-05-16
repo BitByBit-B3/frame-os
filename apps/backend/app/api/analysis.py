@@ -112,6 +112,66 @@ async def _image_analysis(asset_id: str, record: AssetRecord) -> Analysis:
     )
 
 
+async def _fetch_transcript_segments(asset_id: str) -> list[tuple[float, float, str]]:
+    qdrant = get_qdrant()
+    try:
+        scroll = await qdrant.scroll(
+            collection_name=settings.qdrant_collection,
+            scroll_filter=Filter(
+                must=[
+                    FieldCondition(key="asset_id", match=MatchValue(value=asset_id)),
+                    FieldCondition(key="kind", match=MatchValue(value="transcript")),
+                ]
+            ),
+            limit=500,
+            with_payload=True,
+        )
+        points, _ = scroll
+    except Exception as exc:  # noqa: BLE001
+        log.warning(
+            "frameos.analysis.transcript_lookup_failed",
+            asset_id=asset_id,
+            error=str(exc),
+        )
+        return []
+
+    rows: list[tuple[float, float, str]] = []
+    for p in points:
+        payload = p.payload or {}
+        text = str(payload.get("text", "")).strip()
+        if not text:
+            continue
+        start = float(payload.get("timestamp", 0.0) or 0.0)
+        end = float(payload.get("end", start) or start)
+        if end <= start:
+            end = start + 0.5
+        rows.append((start, end, text))
+    rows.sort(key=lambda r: r[0])
+    return rows
+
+
+_STOP_WORDS = {
+    "the", "and", "for", "with", "that", "this", "from", "have", "are", "you",
+    "your", "but", "not", "was", "were", "they", "them", "their", "what",
+    "when", "where", "which", "would", "could", "should", "about", "into",
+    "just", "very", "much", "more", "some", "than", "then", "there", "been",
+    "being", "had", "has", "all", "any", "can", "did", "does", "out", "our",
+    "its", "his", "her", "him", "she", "who", "how", "why", "yes", "yeah",
+}
+
+
+def _keywords_from_text(text: str) -> list[str]:
+    tokens = [t.lower().strip(".,!?\"'") for t in text.split()]
+    filtered = [t for t in tokens if len(t) > 3 and t not in _STOP_WORDS]
+    seen: list[str] = []
+    for t in filtered:
+        if t not in seen:
+            seen.append(t)
+        if len(seen) >= 3:
+            break
+    return seen or ["creator"]
+
+
 async def _fetch_image_caption(asset_id: str) -> str:
     qdrant = get_qdrant()
     try:
@@ -149,25 +209,46 @@ async def _stub_analysis(asset_id: str, s3_key: str, filename: str) -> Analysis:
     if duration <= 0:
         duration = 60.0
 
-    segment_count = max(3, min(8, int(duration // 20)))
-    segment_duration = duration / segment_count
+    transcript_segments = await _fetch_transcript_segments(asset_id)
 
-    segments = [
-        ScoredSegment(
-            start_seconds=i * segment_duration,
-            end_seconds=(i + 1) * segment_duration,
-            label=f"segment {i + 1}",
-            transcript_excerpt="(stub mode, no real transcript)",
-            virality_score=50.0 + (i * 5) % 40,
-            b_roll_keywords=["abstract", "creator"],
-        )
-        for i in range(segment_count)
-    ]
-
-    chapters = [
-        Chapter(start_seconds=i * segment_duration * 2, title=f"chapter {i + 1}")
-        for i in range(max(1, segment_count // 2))
-    ]
+    if transcript_segments:
+        segments = [
+            ScoredSegment(
+                start_seconds=float(start),
+                end_seconds=float(end),
+                label=text.strip() or f"segment {i + 1}",
+                transcript_excerpt=text.strip(),
+                virality_score=50.0 + (i * 7) % 40,
+                b_roll_keywords=_keywords_from_text(text),
+            )
+            for i, (start, end, text) in enumerate(transcript_segments)
+        ]
+        chapter_count = max(1, len(segments) // 3)
+        chapters = [
+            Chapter(
+                start_seconds=segments[i * (len(segments) // chapter_count)].start_seconds,
+                title=segments[i * (len(segments) // chapter_count)].label[:48],
+            )
+            for i in range(chapter_count)
+        ]
+    else:
+        segment_count = max(3, min(8, int(duration // 20)))
+        segment_duration = duration / segment_count
+        segments = [
+            ScoredSegment(
+                start_seconds=i * segment_duration,
+                end_seconds=(i + 1) * segment_duration,
+                label=f"segment {i + 1}",
+                transcript_excerpt="(stub mode, no real transcript)",
+                virality_score=50.0 + (i * 5) % 40,
+                b_roll_keywords=["abstract", "creator"],
+            )
+            for i in range(segment_count)
+        ]
+        chapters = [
+            Chapter(start_seconds=i * segment_duration * 2, title=f"chapter {i + 1}")
+            for i in range(max(1, segment_count // 2))
+        ]
 
     sample_count = 30
     retention_curve = [max(0.1, 1.0 - (i / sample_count) * 0.6) for i in range(sample_count)]
