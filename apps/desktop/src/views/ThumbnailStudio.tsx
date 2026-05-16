@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   X,
   Search,
@@ -8,56 +8,26 @@ import {
   Sparkles,
   Settings,
   Download,
-  Zap,
   Loader2,
+  Image as ImageIcon,
 } from "lucide-react";
-import { ClipThumb } from "@/components/atoms/ClipThumb";
 import { Chip } from "@/components/atoms/Chip";
 import { Swatch } from "@/components/atoms/Swatch";
 import { Switch } from "@/components/atoms/Switch";
-import { apiClient } from "@/lib/api";
-import { useEditorStore } from "@/stores/editor-store";
+import { apiClient, type GenerateImageResponse } from "@/lib/api";
+import { useEditorStore, type Asset } from "@/stores/editor-store";
 
 const HIGHLIGHT_COLORS = ["#ffd60a", "#22c55e", "#ef4444", "#a878ff", "#ffffff"] as const;
 const STYLE_PRESETS = ["MrBeast", "Veritasium", "Mr.Money", "Minimal"] as const;
+const DEFAULT_VARIANT_COUNT = 6;
 
-interface SourceFrame {
-  id: string;
-  label: string;
-  time: number;
-  palette: number;
-}
-
-const SOURCE_FRAMES: ReadonlyArray<SourceFrame> = [
-  { id: "chapter-1", label: "Cold open", time: 0, palette: 2 },
-  { id: "chapter-2", label: "Guest entrance", time: 32, palette: 3 },
-  { id: "chapter-3", label: "The model", time: 88, palette: 4 },
-  { id: "chapter-4", label: "Demo", time: 154, palette: 5 },
-  { id: "chapter-5", label: "Funny bit", time: 218, palette: 6 },
-  { id: "chapter-6", label: "Closing", time: 280, palette: 7 },
-];
-
-interface VariantSeed {
-  paletteIdx: number;
-  text: string;
-  emo: string;
-  highlight: string;
-  frame: string;
-  ctr: number;
-}
-
-const VARIANT_SEEDS: ReadonlyArray<VariantSeed> = [
-  { paletteIdx: 7, text: "I FOUND IT", emo: "!?", highlight: "#ffd60a", frame: "guest entrance", ctr: 8.4 },
-  { paletteIdx: 4, text: "THIS CHANGES EVERYTHING", emo: "++", highlight: "#22c55e", frame: "cold open", ctr: 7.9 },
-  { paletteIdx: 11, text: "NOBODY EXPECTED THIS", emo: "!!", highlight: "#ff5b5b", frame: "demo", ctr: 8.1 },
-  { paletteIdx: 8, text: "WAIT... WHAT?", emo: "?!", highlight: "#a878ff", frame: "funny bit", ctr: 7.6 },
-  { paletteIdx: 3, text: "BEFORE YOU TRY", emo: "!", highlight: "#e6a23c", frame: "closing", ctr: 7.2 },
-  { paletteIdx: 0, text: "I TRIED IT FOR 30 DAYS", emo: "**", highlight: "#ffffff", frame: "guest entrance", ctr: 6.9 },
-];
-
-interface Variant extends VariantSeed {
+interface VariantState {
+  key: string;
   generating: boolean;
+  assetId?: string;
   signedUrl?: string;
+  filename?: string;
+  error?: string;
 }
 
 function fmtSec(seconds: number): string {
@@ -66,68 +36,135 @@ function fmtSec(seconds: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+interface ChapterMarker {
+  id: string;
+  label: string;
+  time: number;
+}
+
+function buildChapters(
+  timeline: ReturnType<typeof useEditorStore.getState>["timeline"],
+): ChapterMarker[] {
+  if (!timeline) return [];
+  const markers = timeline.metadata.markers ?? [];
+  return markers.slice(0, 10).map((m, i) => ({
+    id: `marker-${i}`,
+    label: m.name,
+    time: m.frame,
+  }));
+}
+
+function generatedImageToAsset(res: GenerateImageResponse, filenameSuffix: string): Asset {
+  return {
+    id: res.asset_id,
+    filename: res.filename ?? `gen-img-${filenameSuffix}.png`,
+    sizeBytes: 0,
+    signedUrl: res.signed_url,
+    geminiFileName: null,
+    durationSeconds: res.duration_seconds ?? null,
+    contentType: res.content_type ?? "image/png",
+    kind: "image",
+    status: "ready",
+    pipeline: {
+      upload: "ok",
+      transcript: "ok",
+      frames: "ok",
+      timeline: "ok",
+    },
+    origin: "generated",
+    generatedBy: "imagen",
+  };
+}
+
 export function ThumbnailStudio() {
   const setCurrentView = useEditorStore((s) => s.setCurrentView);
   const project = useEditorStore((s) => s.project);
-  const [activeIdx, setActiveIdx] = useState(2);
-  const [activeFrame, setActiveFrame] = useState(SOURCE_FRAMES[1]?.id ?? "");
+  const timeline = useEditorStore((s) => s.timeline);
+  const addAsset = useEditorStore((s) => s.addAsset);
+
+  const chapters = useMemo(() => buildChapters(timeline), [timeline]);
+
   const [stylePreset, setStylePreset] = useState<string>(STYLE_PRESETS[0]);
-  const [hookText, setHookText] = useState("I FOUND IT");
+  const [hookText, setHookText] = useState("");
   const [highlight, setHighlight] = useState<string>("#ffd60a");
   const [outline, setOutline] = useState(true);
   const [dropShadow, setDropShadow] = useState(true);
   const [logoOverlay, setLogoOverlay] = useState(true);
   const [subscriberCount, setSubscriberCount] = useState(false);
-  const [variants, setVariants] = useState<Variant[]>(() =>
-    VARIANT_SEEDS.map((v) => ({ ...v, generating: false })),
-  );
-  const [error, setError] = useState<string | null>(null);
+  const [activeChapter, setActiveChapter] = useState<string>(chapters[0]?.id ?? "");
+  const [variants, setVariants] = useState<VariantState[]>([]);
+  const [activeIdx, setActiveIdx] = useState<number | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const generateOne = useCallback(
     async (index: number) => {
-      const seed = VARIANT_SEEDS[index];
-      if (!seed) return;
-      setVariants((curr) =>
-        curr.map((v, i) => (i === index ? { ...v, generating: true } : v)),
-      );
+      const chapterLabel = chapters.find((c) => c.id === activeChapter)?.label ?? "key moment";
+      const prompt = hookText.trim()
+        ? `${stylePreset} style YouTube thumbnail with hook "${hookText.trim()}", ${chapterLabel}, dramatic lighting, ${highlight} highlight color`
+        : `${stylePreset} style YouTube thumbnail of ${chapterLabel}, dramatic lighting`;
+      setVariants((curr) => {
+        const next = curr.slice();
+        const slot: VariantState = next[index] ?? {
+          key: crypto.randomUUID(),
+          generating: true,
+        };
+        next[index] = { ...slot, generating: true, error: undefined };
+        return next;
+      });
       try {
         const response = await apiClient.generateImage({
-          prompt: `${stylePreset} style YouTube thumbnail with hook "${hookText}", ${seed.frame}, dramatic lighting, ${highlight} highlight color`,
+          prompt,
           width: 1280,
           height: 720,
           project_id: project?.id,
         });
-        setVariants((curr) =>
-          curr.map((v, i) =>
-            i === index
-              ? { ...v, generating: false, signedUrl: response.signed_url }
-              : v,
-          ),
-        );
+        addAsset(generatedImageToAsset(response, `${index}-${Date.now()}`));
+        setVariants((curr) => {
+          const next = curr.slice();
+          const prev = next[index];
+          next[index] = {
+            key: prev?.key ?? crypto.randomUUID(),
+            generating: false,
+            assetId: response.asset_id,
+            signedUrl: response.signed_url,
+            filename: response.filename ?? `gen-img-${index}.png`,
+          };
+          return next;
+        });
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
-        setVariants((curr) =>
-          curr.map((v, i) => (i === index ? { ...v, generating: false } : v)),
-        );
+        const msg = err instanceof Error ? err.message : String(err);
+        setError(msg);
+        setVariants((curr) => {
+          const next = curr.slice();
+          const slot = next[index];
+          if (slot) next[index] = { ...slot, generating: false, error: msg };
+          return next;
+        });
       }
     },
-    [stylePreset, hookText, highlight, project?.id],
+    [activeChapter, addAsset, chapters, highlight, hookText, project?.id, stylePreset],
   );
 
-  async function generateAll() {
+  async function generateBatch() {
     setError(null);
     setBulkBusy(true);
-    setVariants((curr) => curr.map((v) => ({ ...v, generating: true })));
-    await Promise.all(VARIANT_SEEDS.map((_, i) => generateOne(i)));
+    const baseCount = Math.max(variants.length, DEFAULT_VARIANT_COUNT);
+    setVariants((curr) => {
+      const next: VariantState[] = [];
+      for (let i = 0; i < baseCount; i += 1) {
+        const existing = curr[i];
+        next[i] = existing
+          ? { ...existing, generating: true, error: undefined }
+          : { key: crypto.randomUUID(), generating: true };
+      }
+      return next;
+    });
+    await Promise.all(Array.from({ length: baseCount }).map((_, i) => generateOne(i)));
     setBulkBusy(false);
   }
 
-  useEffect(() => {
-    return () => {
-      setVariants(VARIANT_SEEDS.map((v) => ({ ...v, generating: false })));
-    };
-  }, []);
+  const exportTarget = activeIdx != null ? variants[activeIdx] : undefined;
 
   return (
     <div className="flex h-screen w-screen flex-col bg-canvas text-fg-default">
@@ -168,35 +205,42 @@ export function ThumbnailStudio() {
           </div>
           <div className="nle-scroll flex min-h-0 flex-1 flex-col gap-1 p-2.5">
             <SectionHead>Chapters</SectionHead>
-            {SOURCE_FRAMES.map((frame) => {
-              const isActive = frame.id === activeFrame;
-              return (
-                <button
-                  key={frame.id}
-                  type="button"
-                  onClick={() => setActiveFrame(frame.id)}
-                  className="flex cursor-pointer items-center gap-1.5 rounded-sm p-1 text-left"
-                  style={{
-                    background: isActive ? "var(--accent-soft)" : "var(--bg-panel-2)",
-                    border: `1px solid ${isActive ? "var(--accent)" : "var(--hairline)"}`,
-                  }}
-                >
-                  <ClipThumb
-                    palette={frame.palette}
-                    count={1}
-                    style={{ width: 48, height: 27, flexShrink: 0 }}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="truncate text-[10.5px] font-medium text-fg-default">
-                      {frame.label}
+            {chapters.length === 0 ? (
+              <div className="rounded-sm border border-hairline bg-panel-2 px-2 py-3 text-center text-[10.5px] text-fg-muted">
+                No chapter markers yet
+              </div>
+            ) : (
+              chapters.map((chapter) => {
+                const isActive = chapter.id === activeChapter;
+                return (
+                  <button
+                    key={chapter.id}
+                    type="button"
+                    onClick={() => setActiveChapter(chapter.id)}
+                    className="flex cursor-pointer items-center gap-1.5 rounded-sm p-1 text-left"
+                    style={{
+                      background: isActive ? "var(--accent-soft)" : "var(--bg-panel-2)",
+                      border: `1px solid ${isActive ? "var(--accent)" : "var(--hairline)"}`,
+                    }}
+                  >
+                    <div
+                      className="grid h-7 w-12 place-items-center rounded-sm border border-hairline bg-panel-3 text-fg-muted"
+                      style={{ flexShrink: 0 }}
+                    >
+                      <Film className="size-3" />
                     </div>
-                    <div className="font-mono text-[9px] text-fg-muted">
-                      {fmtSec(frame.time)}
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[10.5px] font-medium text-fg-default">
+                        {chapter.label}
+                      </div>
+                      <div className="font-mono text-[9px] text-fg-muted">
+                        {fmtSec(chapter.time)}
+                      </div>
                     </div>
-                  </div>
-                </button>
-              );
-            })}
+                  </button>
+                );
+              })
+            )}
             <SectionHead className="pt-2">Upload</SectionHead>
             <button
               type="button"
@@ -211,33 +255,39 @@ export function ThumbnailStudio() {
         <div className="nle-scroll min-h-0 p-4">
           <div className="mb-3.5 flex items-center gap-2">
             <div>
-              <div className="text-[14px] font-semibold">6 thumbnail variants</div>
+              <div className="text-[14px] font-semibold">
+                {variants.length === 0
+                  ? "Thumbnail Studio"
+                  : `${variants.length} thumbnail variants`}
+              </div>
               <div className="text-[10.5px] text-fg-muted">
                 Imagen - generated by Gemini
               </div>
             </div>
             <div className="flex-1" />
+            {variants.length > 0 && (
+              <button
+                type="button"
+                onClick={() => void generateBatch()}
+                disabled={bulkBusy}
+                className="inline-flex h-6 items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-2 text-[11px] hover:bg-panel-3 disabled:opacity-60"
+              >
+                {bulkBusy ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <RefreshCw className="size-3" />
+                )}
+                Regenerate all
+              </button>
+            )}
             <button
               type="button"
-              onClick={() => void generateAll()}
-              disabled={bulkBusy}
-              className="inline-flex h-6 items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-2 text-[11px] hover:bg-panel-3 disabled:opacity-60"
-            >
-              {bulkBusy ? (
-                <Loader2 className="size-3 animate-spin" />
-              ) : (
-                <RefreshCw className="size-3" />
-              )}
-              Regenerate all
-            </button>
-            <button
-              type="button"
-              onClick={() => void generateAll()}
+              onClick={() => void generateBatch()}
               disabled={bulkBusy}
               className="inline-flex h-6 items-center gap-1 rounded-sm bg-accent px-2 text-[11px] font-medium text-white hover:bg-accent-hover disabled:opacity-60"
             >
               <Sparkles className="size-3" />
-              Generate 6 more
+              {variants.length === 0 ? "Generate 6 variants" : "Generate 6 more"}
             </button>
           </div>
 
@@ -247,34 +297,21 @@ export function ThumbnailStudio() {
             </div>
           )}
 
-          <div className="grid grid-cols-3 gap-3">
-            {variants.map((v, i) => (
-              <ThumbnailVariant
-                key={i}
-                variant={v}
-                active={i === activeIdx}
-                onClick={() => setActiveIdx(i)}
-                onRegenerate={() => void generateOne(i)}
-              />
-            ))}
-          </div>
-
-          <div className="mt-4 flex items-center gap-2.5 border border-hairline bg-panel p-3">
-            <Zap className="size-3.5 text-success" />
-            <div className="flex-1">
-              <div className="text-[11.5px] font-medium">Predicted CTR - 8.4%</div>
-              <div className="text-[10px] text-fg-muted">
-                Top performer based on similar channels.{" "}
-                <span className="text-accent">Variant 3 ranks highest</span>.
-              </div>
+          {variants.length === 0 ? (
+            <EmptyVariants />
+          ) : (
+            <div className="grid grid-cols-3 gap-3">
+              {variants.map((v, i) => (
+                <ThumbnailVariant
+                  key={v.key}
+                  variant={v}
+                  active={i === activeIdx}
+                  onClick={() => setActiveIdx(i)}
+                  onRegenerate={() => void generateOne(i)}
+                />
+              ))}
             </div>
-            <button
-              type="button"
-              className="inline-flex h-6 items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-2 text-[11px] hover:bg-panel-3"
-            >
-              A/B test top 3
-            </button>
-          </div>
+          )}
         </div>
 
         <div className="flex min-h-0 flex-col border-l border-hairline bg-panel">
@@ -312,35 +349,16 @@ export function ThumbnailStudio() {
               <input
                 value={hookText}
                 onChange={(e) => setHookText(e.target.value.toUpperCase())}
-                className="w-full border border-hairline bg-input px-2 py-1.5 text-[11.5px] font-bold uppercase text-fg-strong outline-none"
+                placeholder="optional"
+                className="w-full border border-hairline bg-input px-2 py-1.5 text-[11.5px] font-bold uppercase text-fg-strong outline-none placeholder:font-normal placeholder:text-fg-faint"
               />
               <div className="mt-1 flex gap-[3px]">
-                <Chip
-                  onClick={() =>
-                    setHookText((t) => (t.length > 8 ? t.slice(0, 8) : t))
-                  }
-                >
+                <Chip onClick={() => setHookText((t) => (t.length > 8 ? t.slice(0, 8) : t))}>
                   Make shorter
                 </Chip>
                 <Chip onClick={() => setHookText((t) => t + " !!")}>More dramatic</Chip>
                 <Chip onClick={() => setHookText((t) => t + " ?")}>Question</Chip>
               </div>
-            </div>
-
-            <div>
-              <SectionHead className="pb-1">Composition</SectionHead>
-              <Row label="Subject">
-                <span className="text-[11px]">Center-left</span>
-              </Row>
-              <Row label="Face zoom">
-                <span className="font-mono text-[11px]">1.4x</span>
-              </Row>
-              <Row label="Eye direction">
-                <span className="text-[11px]">Camera</span>
-              </Row>
-              <Row label="Reaction">
-                <span className="text-[11px]">shocked</span>
-              </Row>
             </div>
 
             <div>
@@ -376,14 +394,30 @@ export function ThumbnailStudio() {
               </Row>
             </div>
 
-            <button
-              type="button"
-              className="mt-1.5 inline-flex h-9 items-center justify-center gap-1.5 rounded-sm bg-accent px-3 text-[12px] font-medium text-white hover:bg-accent-hover"
+            <a
+              href={exportTarget?.signedUrl ?? undefined}
+              download={exportTarget?.filename}
+              aria-disabled={!exportTarget?.signedUrl}
+              className="mt-1.5 inline-flex h-9 items-center justify-center gap-1.5 rounded-sm bg-accent px-3 text-[12px] font-medium text-white hover:bg-accent-hover aria-disabled:pointer-events-none aria-disabled:opacity-50"
             >
               <Download className="size-3" />
               Export selected - PNG
-            </button>
+            </a>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EmptyVariants() {
+  return (
+    <div className="grid place-items-center rounded-sm border border-dashed border-hairline bg-panel p-12 text-center">
+      <div className="flex flex-col items-center gap-2">
+        <ImageIcon className="size-8 text-fg-faint" />
+        <div className="text-[12px] font-medium text-fg-muted">No variants yet</div>
+        <div className="text-[10.5px] text-fg-subtle">
+          Pick a style, optional hook text, then click Generate
         </div>
       </div>
     </div>
@@ -396,7 +430,7 @@ function ThumbnailVariant({
   onClick,
   onRegenerate,
 }: {
-  variant: Variant;
+  variant: VariantState;
   active: boolean;
   onClick: () => void;
   onRegenerate: () => void;
@@ -431,78 +465,24 @@ function ThumbnailVariant({
         ) : variant.signedUrl ? (
           <img
             src={variant.signedUrl}
-            alt={variant.text}
+            alt={variant.filename ?? variant.assetId ?? "variant"}
             className="h-full w-full"
             style={{ objectFit: "cover" }}
           />
+        ) : variant.error ? (
+          <div className="grid h-full w-full place-items-center bg-danger/15 p-2 text-center font-mono text-[9.5px] text-danger">
+            {variant.error}
+          </div>
         ) : (
-          <>
-            <ClipThumb
-              palette={variant.paletteIdx}
-              count={1}
-              style={{ width: "100%", height: "100%" }}
-            />
-            <div
-              className="pointer-events-none absolute inset-0"
-              style={{
-                background:
-                  "radial-gradient(ellipse at 40% 50%, transparent 25%, rgba(0,0,0,0.65) 100%)",
-              }}
-            />
-            <div
-              className="absolute rounded-full"
-              style={{
-                right: "12%",
-                top: "20%",
-                width: "32%",
-                aspectRatio: 1,
-                background:
-                  "radial-gradient(circle, rgba(0,0,0,0.45) 30%, transparent 70%)",
-              }}
-            />
-            <div
-              className="absolute font-mono text-[24px] font-bold"
-              style={{
-                right: "14%",
-                top: "24%",
-                filter: "drop-shadow(0 2px 6px rgba(0,0,0,0.8))",
-                color: "#fff",
-              }}
-            >
-              {variant.emo}
-            </div>
-            <div className="absolute" style={{ left: "6%", bottom: "14%", maxWidth: "60%" }}>
-              <div
-                className="inline-block"
-                style={{
-                  background: variant.highlight,
-                  color: "#000",
-                  padding: "3px 8px",
-                  fontFamily: "Inter",
-                  fontSize: 18,
-                  fontWeight: 900,
-                  letterSpacing: "-0.01em",
-                  textTransform: "uppercase",
-                  transform: "rotate(-1.5deg)",
-                  lineHeight: 1.1,
-                  boxShadow: "0 2px 0 rgba(0,0,0,0.5)",
-                }}
-              >
-                {variant.text}
-              </div>
-            </div>
-          </>
+          <div className="grid h-full w-full place-items-center bg-panel-2 text-fg-faint">
+            <ImageIcon className="size-5" />
+          </div>
         )}
-        <div
-          className="absolute top-1.5 left-1.5 flex items-center gap-1 rounded-sm px-1.5 py-0.5 font-mono text-[9.5px] text-white"
-          style={{ background: "rgba(0,0,0,0.7)" }}
-        >
-          <span className="size-[5px] rounded-full bg-success" />
-          {Math.round(variant.ctr * 10) / 10} CTR%
-        </div>
       </div>
       <div className="mt-1 flex items-center gap-1 text-[10.5px]">
-        <span className="flex-1 font-mono text-fg-muted">{variant.frame}</span>
+        <span className="flex-1 truncate font-mono text-fg-muted">
+          {variant.filename ?? variant.assetId ?? "pending"}
+        </span>
         {active && (
           <span
             className="rounded-sm px-1.5 py-0.5 text-[9px]"

@@ -12,10 +12,10 @@ interface StatusBarProps {
 
 export function StatusBar({
   pinnedCount = 0,
-  geminiLatencyMs = 940,
+  geminiLatencyMs = null,
   generatingCount = 0,
   notificationCount = 0,
-  savedLabel = "Saved 12s",
+  savedLabel = "-",
 }: StatusBarProps) {
   const playhead = useEditorStore((s) => s.playhead);
   const selectedClipId = useEditorStore((s) => s.selectedClipId);
@@ -25,8 +25,8 @@ export function StatusBar({
   const trackLabel = videoTracks > 0 ? `v1-${videoTracks}` : "no tracks";
 
   return (
-    <div className="flex h-[22px] shrink-0 items-center gap-2 border-t border-hairline bg-panel px-3 text-[10px] text-fg-muted">
-      <span className="font-mono text-fg-strong">{fmtTC(playhead)}</span>
+    <div className="flex h-[22px] shrink-0 items-center gap-3 border-t border-hairline bg-toolbar px-2.5 font-mono text-[10px] text-fg-muted">
+      <span className="text-fg-strong">{fmtTC(playhead)}</span>
       <Sep />
       <span>
         {selectedClipId ? "1 clip" : "0 clips"} · {trackLabel}
@@ -43,14 +43,14 @@ export function StatusBar({
         </>
       )}
 
-      <div className="ml-auto flex items-center gap-2">
+      <div className="ml-auto flex items-center gap-3">
         <span className="inline-flex items-center gap-1">
-          <span className="size-1.5 rounded-full bg-success" />
+          <span className="size-[5px] rounded-full bg-success" />
           {savedLabel}
         </span>
         <Sep />
         <span className="inline-flex items-center gap-1">
-          <span className="size-1.5 rounded-full bg-success" />
+          <span className="size-[5px] rounded-full bg-success" />
           Gemini{" "}
           <span className="text-fg-subtle">
             {geminiLatencyMs != null ? `${geminiLatencyMs}ms` : "-"}
@@ -60,7 +60,7 @@ export function StatusBar({
           <>
             <Sep />
             <span className="inline-flex items-center gap-1">
-              <span className="size-1.5 rounded-full bg-gen" />
+              <span className="size-[5px] animate-nle-pulse rounded-full bg-gen" />
               {generatingCount} generating
             </span>
           </>
@@ -69,7 +69,7 @@ export function StatusBar({
         <span className="inline-flex cursor-pointer items-center gap-1">
           <Bell className="size-2.5" />
           {notificationCount > 0 && (
-            <span className="inline-flex h-3 min-w-3 items-center justify-center rounded-sm bg-accent px-1 text-[8px] font-medium text-white">
+            <span className="inline-flex h-3 min-w-3 items-center justify-center rounded-xs bg-accent px-1 text-[8px] font-medium text-white">
               {notificationCount}
             </span>
           )}
@@ -80,5 +80,5 @@ export function StatusBar({
 }
 
 function Sep() {
-  return <span className="h-3 w-px bg-hairline" />;
+  return <span className="h-2.5 w-px bg-hairline" />;
 }

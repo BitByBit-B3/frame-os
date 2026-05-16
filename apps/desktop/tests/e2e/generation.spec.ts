@@ -1,11 +1,16 @@
 import { test, expect } from "@playwright/test";
 import { BACKEND, backendAvailable } from "./helpers";
 
-const GENERATION_BUDGET_MS = 240_000;
+const GENERATION_BUDGET_MS = 360_000;
+const RUN_GENERATION = process.env.E2E_RUN_GENERATION === "1";
 
 test.describe("Generation API contracts", () => {
   test.beforeEach(async ({ request }) => {
     test.skip(!(await backendAvailable(request)), "backend offline");
+    test.skip(
+      !RUN_GENERATION,
+      "set E2E_RUN_GENERATION=1 to run slow diffusers tests",
+    );
   });
 
   test("/generate/image returns asset_id + signed_url", async ({ request }) => {

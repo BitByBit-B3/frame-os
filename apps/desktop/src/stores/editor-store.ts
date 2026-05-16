@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
-import type { Caption, ImageStill, Timeline } from "@/types/timeline";
+import type { Caption, Clip, ImageStill, Timeline } from "@/types/timeline";
 
 export type LLMProvider = "gemini" | "local";
 
@@ -35,6 +35,10 @@ export type PipelineState = "idle" | "running" | "ok" | "failed";
 
 export type AssetKind = "video" | "image" | "audio";
 
+export type AssetOrigin = "upload" | "generated";
+
+export type GeneratedSource = "imagen" | "veo" | "lyria";
+
 export interface Asset {
   id: string;
   filename: string;
@@ -51,7 +55,41 @@ export interface Asset {
     frames: PipelineState;
     timeline: PipelineState;
   };
+  origin?: AssetOrigin;
+  generatedBy?: GeneratedSource;
   cachedTimeline?: Timeline | null;
+}
+
+export type RenderStatus = "rendering" | "done" | "failed";
+
+export interface RenderJob {
+  id: string;
+  name: string;
+  status: RenderStatus;
+  pct?: number;
+  sizeBytes?: number;
+  signedUrl?: string;
+  error?: string;
+  startedAt: number;
+  finishedAt?: number;
+}
+
+export type RecentActionIcon =
+  | "scissors"
+  | "marker"
+  | "sparkles"
+  | "download"
+  | "trash"
+  | "undo"
+  | "redo"
+  | "chat";
+
+export interface RecentAction {
+  id: string;
+  label: string;
+  icon: RecentActionIcon;
+  shortcut?: string;
+  at: number;
 }
 
 interface EditorStore {
@@ -112,6 +150,18 @@ interface EditorStore {
   deleteClip: (clipId: string) => void;
   addCaption: (caption: Caption) => void;
   addImageStill: (still: ImageStill) => void;
+  addClip: (clip: Clip, trackIndex?: number) => void;
+  updateClipTransform: (clipId: string, patch: Partial<Clip["transform"]>) => void;
+
+  renderJobs: RenderJob[];
+  addRenderJob: (job: RenderJob) => void;
+  updateRenderJob: (id: string, patch: Partial<RenderJob>) => void;
+  clearRenderJobs: () => void;
+
+  recentActions: RecentAction[];
+  pushRecentAction: (action: Omit<RecentAction, "at">) => void;
+  clearRecentActions: () => void;
+
   reset: () => void;
 }
 
@@ -263,6 +313,67 @@ export const useEditorStore = create<EditorStore>()(
           }
           return { timeline: { ...s.timeline, tracks } };
         }),
+      addClip: (clip, trackIndex) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          const videoIndexes: number[] = [];
+          s.timeline.tracks.forEach((t, i) => {
+            if (t.kind === "video") videoIndexes.push(i);
+          });
+          const targetIdx =
+            trackIndex != null && videoIndexes[trackIndex] != null
+              ? videoIndexes[trackIndex]
+              : videoIndexes[videoIndexes.length - 1];
+          const tracks = s.timeline.tracks.slice();
+          if (targetIdx == null) {
+            tracks.push({ kind: "video", clips: [clip] });
+          } else {
+            const target = tracks[targetIdx];
+            if (target) {
+              tracks[targetIdx] = {
+                ...target,
+                clips: [...(target.clips ?? []), clip],
+              };
+            }
+          }
+          return { timeline: { ...s.timeline, tracks } };
+        }),
+      updateClipTransform: (clipId, patch) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          return {
+            timeline: {
+              ...s.timeline,
+              tracks: s.timeline.tracks.map((t) => ({
+                ...t,
+                clips: t.clips?.map((c) =>
+                  c.id === clipId
+                    ? { ...c, transform: { ...c.transform, ...patch } }
+                    : c,
+                ),
+              })),
+            },
+          };
+        }),
+
+      renderJobs: [],
+      addRenderJob: (job) =>
+        set((s) => ({ renderJobs: [job, ...s.renderJobs] })),
+      updateRenderJob: (id, patch) =>
+        set((s) => ({
+          renderJobs: s.renderJobs.map((j) => (j.id === id ? { ...j, ...patch } : j)),
+        })),
+      clearRenderJobs: () => set({ renderJobs: [] }),
+
+      recentActions: [],
+      pushRecentAction: (action) =>
+        set((s) => {
+          const filtered = s.recentActions.filter((a) => a.id !== action.id);
+          const next: RecentAction = { ...action, at: Date.now() };
+          return { recentActions: [next, ...filtered].slice(0, 6) };
+        }),
+      clearRecentActions: () => set({ recentActions: [] }),
+
       reset: () => set(sessionInitial),
     }),
     {

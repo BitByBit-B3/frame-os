@@ -1,5 +1,18 @@
 import { useState } from "react";
-import { Download, Film, ChevronDown, CircleAlert, CircleCheck, Loader2 } from "lucide-react";
+import {
+  Download,
+  Film,
+  ChevronDown,
+  CircleAlert,
+  CircleCheck,
+  Loader2,
+} from "lucide-react";
+import { apiClient } from "@/lib/api";
+import {
+  useEditorStore,
+  type RenderJob,
+  type RenderStatus,
+} from "@/stores/editor-store";
 
 interface Preset {
   name: string;
@@ -17,37 +30,54 @@ const PRESETS: ReadonlyArray<Preset> = [
   { name: "Custom", aspect: "-" },
 ];
 
-type RenderStatus = "rendering" | "done" | "failed";
-
-interface RenderJobSpec {
-  name: string;
-  status: RenderStatus;
-  pct?: number;
-  cost?: string;
-  frames?: string;
-  size?: string;
-  err?: string;
+function formatBytes(bytes: number): string {
+  if (bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB"];
+  const idx = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  return `${(bytes / Math.pow(1024, idx)).toFixed(idx === 0 ? 0 : 1)} ${units[idx]}`;
 }
-
-const RENDER_JOBS: ReadonlyArray<RenderJobSpec> = [
-  {
-    name: "viral-hook.mp4",
-    status: "rendering",
-    pct: 42,
-    cost: "$0.04",
-    frames: "2,015 / 4,800",
-  },
-  { name: "full-edit-9x16.mp4", status: "done", size: "12.4 MB" },
-  { name: "thumbnail-grid.png", status: "done", size: "2.1 MB" },
-  {
-    name: "bad-export.mp4",
-    status: "failed",
-    err: "ffmpeg: codec mismatch on track A3",
-  },
-];
 
 export function DeliverMode() {
   const [activePreset, setActivePreset] = useState("YouTube 1080p");
+  const renderJobs = useEditorStore((s) => s.renderJobs);
+  const addRenderJob = useEditorStore((s) => s.addRenderJob);
+  const updateRenderJob = useEditorStore((s) => s.updateRenderJob);
+  const timeline = useEditorStore((s) => s.timeline);
+  const activeAssetId = useEditorStore((s) => s.activeAssetId);
+
+  const rendering = renderJobs.filter((j) => j.status === "rendering").length;
+  const done = renderJobs.filter((j) => j.status === "done").length;
+
+  async function onRender() {
+    if (!timeline || !activeAssetId) return;
+    const id = crypto.randomUUID();
+    const aspect = PRESETS.find((p) => p.name === activePreset)?.aspect ?? "16:9";
+    const name = `${activePreset.replace(/\s+/g, "-").toLowerCase()}-${id.slice(0, 6)}.mp4`;
+    addRenderJob({
+      id,
+      name,
+      status: "rendering",
+      pct: 5,
+      startedAt: Date.now(),
+    });
+    try {
+      const response = await apiClient.exportTimeline(activeAssetId, timeline);
+      updateRenderJob(id, {
+        status: "done",
+        pct: 100,
+        signedUrl: response.signed_url,
+        finishedAt: Date.now(),
+      });
+    } catch (err) {
+      updateRenderJob(id, {
+        status: "failed",
+        error: err instanceof Error ? err.message : String(err),
+        finishedAt: Date.now(),
+      });
+    }
+    void aspect;
+  }
+
   return (
     <div className="grid h-full min-h-0 grid-cols-[320px_1fr] gap-3.5 overflow-auto bg-panel p-3.5">
       <div className="flex flex-col gap-2.5">
@@ -99,7 +129,9 @@ export function DeliverMode() {
 
         <button
           type="button"
-          className="mt-auto inline-flex h-9 items-center justify-center gap-1.5 rounded-sm bg-accent px-3 text-[12px] font-medium text-white hover:bg-accent-hover"
+          onClick={() => void onRender()}
+          disabled={!timeline || !activeAssetId}
+          className="mt-auto inline-flex h-9 items-center justify-center gap-1.5 rounded-sm bg-accent px-3 text-[12px] font-medium text-white hover:bg-accent-hover disabled:opacity-50"
         >
           <Download className="size-3.5" />
           Render
@@ -110,22 +142,43 @@ export function DeliverMode() {
         <div className="flex items-center gap-2">
           <SectionHead>Render queue</SectionHead>
           <div className="flex-1" />
-          <span className="inline-flex h-[18px] items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-1.5 text-[10px] text-fg-muted">
-            <span className="size-[5px] rounded-full bg-success" />
-            1 rendering - 2 done
-          </span>
+          {renderJobs.length > 0 && (
+            <span className="inline-flex h-[18px] items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-1.5 text-[10px] text-fg-muted">
+              <span
+                className="size-[5px] rounded-full"
+                style={{
+                  background: rendering > 0 ? "var(--accent)" : "var(--success)",
+                }}
+              />
+              {rendering} rendering - {done} done
+            </span>
+          )}
         </div>
         <div className="mt-2.5 flex flex-col gap-1.5">
-          {RENDER_JOBS.map((job) => (
-            <RenderJob key={job.name} job={job} />
-          ))}
+          {renderJobs.length === 0 ? (
+            <EmptyRenderQueue />
+          ) : (
+            renderJobs.map((job) => <RenderJobRow key={job.id} job={job} />)
+          )}
         </div>
       </div>
     </div>
   );
 }
 
-function RenderJob({ job }: { job: RenderJobSpec }) {
+function EmptyRenderQueue() {
+  return (
+    <div className="rounded-sm border border-dashed border-hairline bg-panel p-5 text-center">
+      <Film className="mx-auto size-7 text-fg-faint" />
+      <div className="mt-2 text-[11px] text-fg-muted">No renders yet</div>
+      <div className="mt-1 text-[10px] text-fg-subtle">
+        Click Render to export the timeline
+      </div>
+    </div>
+  );
+}
+
+function RenderJobRow({ job }: { job: RenderJob }) {
   return (
     <div className="rounded-sm border border-hairline bg-panel-2 p-2.5">
       <div className="flex items-center gap-2">
@@ -146,33 +199,39 @@ function RenderJob({ job }: { job: RenderJobSpec }) {
             />
           </div>
           <div className="mt-1 flex justify-between font-mono text-[9.5px] text-fg-muted">
-            <span>
-              {job.frames} - {job.pct}%
-            </span>
-            <span>{job.cost} accrued - 1m 14s left</span>
+            <span>{job.pct ?? 0}%</span>
           </div>
         </>
       )}
       {job.status === "done" && (
         <div className="mt-1.5 flex items-center gap-1.5 text-[10.5px]">
-          <span className="text-fg-muted">{job.size}</span>
+          <span className="text-fg-muted">
+            {job.sizeBytes ? formatBytes(job.sizeBytes) : "ready"}
+          </span>
           <div className="flex-1" />
-          <button
-            type="button"
-            className="inline-flex h-[18px] items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-1.5 text-[10px] text-fg-default hover:bg-panel-3"
-          >
-            Open
-          </button>
-          <button
-            type="button"
-            className="inline-flex h-[18px] items-center gap-1 rounded-sm px-1.5 text-[10px] text-fg-muted hover:bg-panel-3 hover:text-fg-default"
-          >
-            Reveal
-          </button>
+          {job.signedUrl && (
+            <>
+              <a
+                href={job.signedUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex h-[18px] items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-1.5 text-[10px] text-fg-default hover:bg-panel-3"
+              >
+                Open
+              </a>
+              <a
+                href={job.signedUrl}
+                download
+                className="inline-flex h-[18px] items-center gap-1 rounded-sm px-1.5 text-[10px] text-fg-muted hover:bg-panel-3 hover:text-fg-default"
+              >
+                Download
+              </a>
+            </>
+          )}
         </div>
       )}
       {job.status === "failed" && (
-        <div className="mt-1.5 font-mono text-[10px] text-danger">{job.err}</div>
+        <div className="mt-1.5 font-mono text-[10px] text-danger">{job.error}</div>
       )}
     </div>
   );

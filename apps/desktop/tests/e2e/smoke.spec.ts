@@ -34,6 +34,9 @@ test.describe("UI smoke", () => {
     await expect(page.getByRole("heading", { name: "Assets" })).toBeVisible({
       timeout: 5_000,
     });
+    await expect(
+      page.locator("header").getByRole("button", { name: "Edit", exact: true }),
+    ).toBeVisible();
   });
 });
 

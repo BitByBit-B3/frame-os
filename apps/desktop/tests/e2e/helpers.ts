@@ -43,14 +43,16 @@ export async function backendAvailable(
   }
 }
 
+async function clearEditorStorage(): Promise<void> {
+  try {
+    window.localStorage.removeItem("frameos-editor");
+  } catch {
+    return;
+  }
+}
+
 export async function gotoSplash(page: Page): Promise<void> {
-  await page.addInitScript(() => {
-    try {
-      window.localStorage.removeItem("frameos-editor");
-    } catch {
-      /* ignore */
-    }
-  });
+  await page.addInitScript(clearEditorStorage);
   await page.goto(FRONTEND);
   await expect(
     page.getByRole("heading", { name: "Open a project" }),

@@ -123,10 +123,10 @@ function ToolbarButton({ title, active, onClick, children }: ToolbarButtonProps)
       title={title}
       onClick={onClick}
       className={cn(
-        "grid h-5 w-5 place-items-center rounded-sm transition-colors",
+        "grid size-[22px] place-items-center rounded-sm transition-colors",
         active
-          ? "bg-panel-3 text-fg-strong"
-          : "text-fg-muted hover:bg-panel-2 hover:text-fg-default",
+          ? "bg-accent-soft text-accent"
+          : "text-fg-muted hover:bg-panel-3 hover:text-fg-strong",
       )}
     >
       {children}

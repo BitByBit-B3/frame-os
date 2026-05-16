@@ -29,6 +29,7 @@ import { ColorMode } from "@/components/workspaces/ColorMode";
 import { DeliverMode } from "@/components/workspaces/DeliverMode";
 import { apiClient, type ExportResponse, type HealthStatus } from "@/lib/api";
 import { useEditorStore } from "@/stores/editor-store";
+import { fmtTC } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
 export function Editor() {
@@ -179,7 +180,7 @@ export function Editor() {
 
       <StatusBar
         pinnedCount={pinnedRefs.length}
-        geminiLatencyMs={health ? 940 : null}
+        geminiLatencyMs={null}
         savedLabel={health ? `${health.env} ${health.version}` : "saving"}
       />
     </div>
@@ -188,11 +189,27 @@ export function Editor() {
 
 function EditStage() {
   const activeAssetId = useEditorStore((s) => s.activeAssetId);
+  const assets = useEditorStore((s) => s.assets);
   const timeline = useEditorStore((s) => s.timeline);
   const project = useEditorStore((s) => s.project);
+  const pinRef = useEditorStore((s) => s.pinRef);
   const hasTimeline = Boolean(timeline && timeline.tracks.length > 0);
   const useRichMonitors = Boolean(activeAssetId && hasTimeline);
   const programLabel = project?.name ?? "program";
+  const sourceLabel = (assets.find((a) => a.id === activeAssetId)?.filename ?? "no source").replace(
+    /\.[^.]+$/,
+    "",
+  );
+
+  function handlePinMoment() {
+    const playhead = useEditorStore.getState().playhead;
+    pinRef({
+      id: crypto.randomUUID(),
+      kind: "frame",
+      label: `Moment @ ${fmtTC(playhead)}`,
+      range: fmtTC(playhead),
+    });
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -200,7 +217,7 @@ function EditStage() {
         <PanelTab>
           <Film className="size-3" />
           Source
-          <span className="ml-1 text-fg-subtle">intro-take-3</span>
+          <span className="ml-1 text-fg-subtle">{sourceLabel}</span>
         </PanelTab>
         <PanelTab active>
           <Play className="size-3" fill="currentColor" />
@@ -230,7 +247,7 @@ function EditStage() {
           style={{ gridTemplateColumns: "1fr 1fr", background: "var(--hairline)" }}
         >
           <SourceMonitor />
-          <ProgramMonitor />
+          <ProgramMonitor onPinMoment={handlePinMoment} />
         </div>
       ) : (
         <div className="min-h-0 flex-1">

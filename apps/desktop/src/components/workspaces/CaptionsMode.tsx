@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Captions, Sparkles, Film, ChevronDown } from "lucide-react";
 import { Switch } from "@/components/atoms/Switch";
 import { Swatch } from "@/components/atoms/Swatch";
 import { clipPaletteAt } from "@/lib/palette";
 import { fmtTC } from "@/lib/time";
 import { useEditorStore } from "@/stores/editor-store";
+import type { Caption } from "@/types/timeline";
 
 interface CaptionStyleSpec {
   id: string;
@@ -26,7 +27,21 @@ const STYLES: ReadonlyArray<CaptionStyleSpec> = [
 
 const HIGHLIGHT_COLORS = ["#ffd60a", "#22c55e", "#ef4444", "#ffffff"] as const;
 
-const WORD_TIMINGS = [1, 0.8, 1, 0.6, 1, 0.4] as const;
+function findFirstCaption(timeline: ReturnType<typeof useEditorStore.getState>["timeline"]): Caption | null {
+  if (!timeline) return null;
+  for (const track of timeline.tracks) {
+    if (track.kind === "captions" && track.captions && track.captions.length > 0) {
+      return track.captions[0] ?? null;
+    }
+  }
+  return null;
+}
+
+function buildWordTimings(text: string): number[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [];
+  return words.map((w) => Math.min(1, Math.max(0.35, w.length / 8)));
+}
 
 export function CaptionsMode() {
   const [active, setActive] = useState("mrbeast");
@@ -34,7 +49,15 @@ export function CaptionsMode() {
   const [perWord, setPerWord] = useState(true);
   const [highlight, setHighlight] = useState<string>("#ffd60a");
   const playhead = useEditorStore((s) => s.playhead);
+  const timeline = useEditorStore((s) => s.timeline);
   const paletteSlot = clipPaletteAt(7);
+
+  const firstCaption = useMemo(() => findFirstCaption(timeline), [timeline]);
+  const captionText = firstCaption?.text ?? "";
+  const wordTimings = useMemo(() => buildWordTimings(captionText), [captionText]);
+  const words = captionText.trim().split(/\s+/).filter(Boolean);
+  const highlightWordIdx = words.length > 0 ? Math.floor(words.length / 2) : -1;
+  const styledMidWord = words[highlightWordIdx] ?? "";
 
   return (
     <div className="grid h-full min-h-0 grid-cols-[220px_1fr_240px] gap-px bg-hairline">
@@ -156,54 +179,76 @@ export function CaptionsMode() {
                   "radial-gradient(ellipse at 50% 50%, transparent 30%, rgba(0,0,0,0.45) 100%)",
               }}
             />
-            <div
-              className="absolute flex justify-center text-center"
-              style={{ left: 12, right: 12, bottom: "22%" }}
-            >
+            {firstCaption ? (
               <div
-                style={{
-                  fontFamily: "Inter",
-                  fontSize: 22,
-                  fontWeight: 900,
-                  color: "#fff",
-                  letterSpacing: "-0.01em",
-                  textTransform: "uppercase",
-                  lineHeight: 1.15,
-                  textShadow: "0 2px 6px rgba(0,0,0,0.7)",
-                  WebkitTextStroke: "1.5px rgba(0,0,0,0.5)",
-                }}
+                className="absolute flex justify-center text-center"
+                style={{ left: 12, right: 12, bottom: "22%" }}
               >
-                right and{" "}
-                <span
+                <div
                   style={{
-                    background: highlight,
-                    color: "#000",
-                    padding: "0 6px",
-                    WebkitTextStroke: "0",
-                    display: "inline-block",
-                    transform: bounce ? "rotate(-1.5deg) scale(1.05)" : "none",
+                    fontFamily: "Inter",
+                    fontSize: 22,
+                    fontWeight: 900,
+                    color: "#fff",
+                    letterSpacing: "-0.01em",
+                    textTransform: "uppercase",
+                    lineHeight: 1.15,
+                    textShadow: "0 2px 6px rgba(0,0,0,0.7)",
+                    WebkitTextStroke: "1.5px rgba(0,0,0,0.5)",
                   }}
                 >
-                  THAT'S
-                </span>{" "}
-                the thing
+                  {words.map((w, i) => {
+                    if (i === highlightWordIdx && styledMidWord) {
+                      return (
+                        <span key={i}>
+                          <span
+                            style={{
+                              background: highlight,
+                              color: "#000",
+                              padding: "0 6px",
+                              WebkitTextStroke: "0",
+                              display: "inline-block",
+                              transform: bounce ? "rotate(-1.5deg) scale(1.05)" : "none",
+                            }}
+                          >
+                            {w}
+                          </span>{" "}
+                        </span>
+                      );
+                    }
+                    return <span key={i}>{w} </span>;
+                  })}
+                </div>
               </div>
-            </div>
-            <div
-              className="absolute flex justify-center gap-[3px]"
-              style={{ left: 12, right: 12, bottom: "17%" }}
-            >
-              {WORD_TIMINGS.map((w, i) => (
+            ) : (
+              <div
+                className="absolute flex justify-center text-center"
+                style={{ left: 12, right: 12, bottom: "22%" }}
+              >
                 <div
-                  key={i}
-                  style={{
-                    width: w * 22,
-                    height: 2,
-                    background: i < 3 ? "var(--accent)" : "rgba(255,255,255,0.3)",
-                  }}
-                />
-              ))}
-            </div>
+                  className="rounded-sm border border-hairline bg-black/40 px-3 py-1.5 font-mono text-[10px] text-white/70"
+                >
+                  no captions yet
+                </div>
+              </div>
+            )}
+            {wordTimings.length > 0 && (
+              <div
+                className="absolute flex justify-center gap-[3px]"
+                style={{ left: 12, right: 12, bottom: "17%" }}
+              >
+                {wordTimings.map((w, i) => (
+                  <div
+                    key={i}
+                    style={{
+                      width: w * 22,
+                      height: 2,
+                      background: i <= highlightWordIdx ? "var(--accent)" : "rgba(255,255,255,0.3)",
+                    }}
+                  />
+                ))}
+              </div>
+            )}
             <div
               className="absolute top-2 left-2.5 font-mono text-[9px]"
               style={{ color: "rgba(255,255,255,0.55)" }}

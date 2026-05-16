@@ -1,38 +1,37 @@
-import { useState } from "react";
-import { Music, Plus, Sparkles, Loader2, Play, Layers, Activity, AudioLines } from "lucide-react";
+import { useMemo, useState } from "react";
+import {
+  Music,
+  Plus,
+  Sparkles,
+  Loader2,
+  Play,
+  Layers,
+  Activity,
+  AudioLines,
+} from "lucide-react";
 import { AudioMeter } from "@/components/atoms/AudioMeter";
 import { Slider } from "@/components/atoms/Slider";
 import { Switch } from "@/components/atoms/Switch";
 import { Waveform } from "@/components/atoms/Waveform";
 import { apiClient } from "@/lib/api";
-import { useEditorStore } from "@/stores/editor-store";
+import {
+  useEditorStore,
+  type Asset,
+  type GeneratedSource,
+} from "@/stores/editor-store";
 
-interface MusicTrack {
+interface MusicTrackDisplay {
+  id: string;
   name: string;
-  mood: string;
-  duration: string;
-  bpm: number;
-  active?: boolean;
+  meta: string;
+  duration?: string;
+  generated: boolean;
 }
-
-const GENERATED_TRACKS: ReadonlyArray<MusicTrack> = [
-  { name: "upbeat-corp", mood: "upbeat", duration: "1:30", bpm: 128, active: true },
-  { name: "uplift-soft", mood: "cinematic", duration: "1:56", bpm: 92 },
-  { name: "tense-build", mood: "tense", duration: "0:48", bpm: 140 },
-];
-
-const LIBRARY_TRACKS: ReadonlyArray<MusicTrack> = [
-  { name: "morning-light", mood: "chill", duration: "2:14", bpm: 80 },
-  { name: "open-skies", mood: "epic", duration: "3:01", bpm: 110 },
-  { name: "lofi-room", mood: "lofi", duration: "2:48", bpm: 85 },
-  { name: "cold-air", mood: "tense", duration: "1:32", bpm: 140 },
-  { name: "sunset-drive", mood: "synthwave", duration: "2:48", bpm: 95 },
-  { name: "gentle-hands", mood: "piano", duration: "4:20", bpm: 65 },
-];
 
 type ChannelKind = "speech" | "music" | "sfx" | "master";
 
-interface Channel {
+interface MixerChannelData {
+  id: string;
   name: string;
   kind: ChannelKind;
   level: number;
@@ -43,27 +42,127 @@ interface Channel {
   master?: boolean;
 }
 
-const CHANNELS: ReadonlyArray<Channel> = [
-  { name: "A1 - Dialogue", kind: "speech", level: 0.72, peak: 0.85, vol: 0, pan: 0 },
-  { name: "A2 - Music", kind: "music", level: 0.42, peak: 0.5, vol: -8, pan: 0, ducked: true },
-  { name: "A3 - SFX", kind: "sfx", level: 0.18, peak: 0.6, vol: -4, pan: 12 },
-  { name: "Master", kind: "master", level: 0.82, peak: 0.92, vol: 0, pan: 0, master: true },
-];
+function formatDuration(seconds: number | null): string | undefined {
+  if (seconds == null || seconds <= 0) return undefined;
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+function isGenerated(asset: Asset): GeneratedSource | null {
+  if (asset.generatedBy) return asset.generatedBy;
+  if (asset.id.startsWith("gen-mus-") || asset.id.startsWith("lyria-")) return "lyria";
+  if (asset.id.startsWith("gen-") && asset.kind === "audio") return "lyria";
+  return null;
+}
+
+function toMusicTrack(asset: Asset): MusicTrackDisplay {
+  const duration = formatDuration(asset.durationSeconds);
+  return {
+    id: asset.id,
+    name: asset.filename.replace(/\.[^.]+$/, ""),
+    meta: duration ?? "audio",
+    duration,
+    generated: isGenerated(asset) === "lyria",
+  };
+}
+
+function buildChannelsFromTimeline(
+  timeline: ReturnType<typeof useEditorStore.getState>["timeline"],
+): MixerChannelData[] {
+  if (!timeline) return [];
+  const channels: MixerChannelData[] = [];
+  let audioIdx = 0;
+  for (const track of timeline.tracks) {
+    if (track.kind === "audio" && track.clips && track.clips.length > 0) {
+      audioIdx += 1;
+      channels.push({
+        id: `audio-${audioIdx}`,
+        name: `A${audioIdx} - Dialogue`,
+        kind: "speech",
+        level: 0.6,
+        peak: 0.75,
+        vol: 0,
+        pan: 0,
+      });
+    }
+    if (track.kind === "music" && track.music && track.music.length > 0) {
+      channels.push({
+        id: "music",
+        name: "Music",
+        kind: "music",
+        level: 0.4,
+        peak: 0.55,
+        vol: -8,
+        pan: 0,
+        ducked: true,
+      });
+    }
+  }
+  if (channels.length > 0) {
+    channels.push({
+      id: "master",
+      name: "Master",
+      kind: "master",
+      level: 0.75,
+      peak: 0.9,
+      vol: 0,
+      pan: 0,
+      master: true,
+    });
+  }
+  return channels;
+}
 
 export function AudioMode() {
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState<string | null>(null);
+  const [genPrompt, setGenPrompt] = useState(
+    "upbeat cinematic background music",
+  );
   const project = useEditorStore((s) => s.project);
+  const assets = useEditorStore((s) => s.assets);
+  const timeline = useEditorStore((s) => s.timeline);
+  const addAsset = useEditorStore((s) => s.addAsset);
+
+  const audioAssets = useMemo(
+    () => assets.filter((a) => a.kind === "audio").map(toMusicTrack),
+    [assets],
+  );
+  const generated = audioAssets.filter((a) => a.generated);
+  const library = audioAssets.filter((a) => !a.generated);
+
+  const channels = useMemo(() => buildChannelsFromTimeline(timeline), [timeline]);
 
   async function onGenerateMusic() {
     setGenError(null);
     setGenerating(true);
     try {
-      await apiClient.generateMusic({
-        prompt: "upbeat cinematic background music for a podcast intro",
+      const result = await apiClient.generateMusic({
+        prompt: genPrompt,
         duration_seconds: 60,
         project_id: project?.id,
       });
+      const newAsset: Asset = {
+        id: result.asset_id,
+        filename: result.filename ?? `${result.asset_id}.mp3`,
+        sizeBytes: 0,
+        signedUrl: result.signed_url,
+        geminiFileName: null,
+        durationSeconds: result.duration_seconds ?? null,
+        contentType: result.content_type ?? "audio/mpeg",
+        kind: "audio",
+        status: "ready",
+        pipeline: {
+          upload: "ok",
+          transcript: "idle",
+          frames: "idle",
+          timeline: "idle",
+        },
+        origin: "generated",
+        generatedBy: "lyria",
+      };
+      addAsset(newAsset);
     } catch (err) {
       setGenError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -86,10 +185,16 @@ export function AudioMode() {
           </button>
         </div>
         <div className="border-b border-hairline p-2">
+          <input
+            value={genPrompt}
+            onChange={(e) => setGenPrompt(e.target.value)}
+            placeholder="prompt for Lyria"
+            className="mb-1.5 h-6 w-full rounded-sm border border-hairline bg-input px-2 text-[10.5px] outline-none placeholder:text-fg-faint"
+          />
           <button
             type="button"
             onClick={onGenerateMusic}
-            disabled={generating}
+            disabled={generating || !genPrompt.trim()}
             className="inline-flex h-6 w-full items-center justify-center gap-1 rounded-sm bg-accent px-2 text-[11px] font-medium text-white hover:bg-accent-hover disabled:opacity-60"
           >
             {generating ? (
@@ -104,18 +209,34 @@ export function AudioMode() {
           )}
         </div>
         <div className="nle-scroll min-h-0 flex-1 p-2">
-          <SectionHead>Generated - {GENERATED_TRACKS.length}</SectionHead>
-          <div className="mt-1 flex flex-col gap-1">
-            {GENERATED_TRACKS.map((t) => (
-              <MusicRow key={t.name} track={t} />
-            ))}
-          </div>
-          <SectionHead className="mt-2.5">Library - {LIBRARY_TRACKS.length}</SectionHead>
-          <div className="mt-1 flex flex-col gap-1">
-            {LIBRARY_TRACKS.map((t) => (
-              <MusicRow key={t.name} track={t} />
-            ))}
-          </div>
+          {audioAssets.length === 0 ? (
+            <EmptyAudio />
+          ) : (
+            <>
+              {generated.length > 0 && (
+                <>
+                  <SectionHead>Generated - {generated.length}</SectionHead>
+                  <div className="mt-1 flex flex-col gap-1">
+                    {generated.map((t) => (
+                      <MusicRow key={t.id} track={t} />
+                    ))}
+                  </div>
+                </>
+              )}
+              {library.length > 0 && (
+                <>
+                  <SectionHead className={generated.length > 0 ? "mt-2.5" : ""}>
+                    Library - {library.length}
+                  </SectionHead>
+                  <div className="mt-1 flex flex-col gap-1">
+                    {library.map((t) => (
+                      <MusicRow key={t.id} track={t} />
+                    ))}
+                  </div>
+                </>
+              )}
+            </>
+          )}
         </div>
       </div>
 
@@ -125,27 +246,49 @@ export function AudioMode() {
           <PanelTab icon={<Activity className="size-3" />}>Loudness</PanelTab>
           <PanelTab icon={<Layers className="size-3" />}>Routing</PanelTab>
           <div className="flex-1" />
-          <span className="font-mono text-[10px] text-fg-muted">-12.4 LUFS - -6.2 dB peak</span>
+          {channels.length > 0 && (
+            <span className="font-mono text-[10px] text-fg-muted">{channels.length} channels</span>
+          )}
         </div>
-        <div
-          className="grid min-h-0 flex-1 gap-px p-px"
-          style={{
-            gridTemplateColumns: `repeat(${CHANNELS.length}, 1fr)`,
-            background: "var(--hairline)",
-          }}
-        >
-          {CHANNELS.map((ch) => (
-            <MixerChannel key={ch.name} channel={ch} />
-          ))}
-        </div>
+        {channels.length === 0 ? (
+          <div className="grid min-h-0 flex-1 place-items-center p-3">
+            <div className="text-center">
+              <AudioLines className="mx-auto size-7 text-fg-faint" />
+              <div className="mt-2 text-[11px] text-fg-muted">No audio tracks in timeline</div>
+              <div className="mt-1 text-[10px] text-fg-subtle">
+                Upload audio or generate music to populate the mixer
+              </div>
+            </div>
+          </div>
+        ) : (
+          <div
+            className="grid min-h-0 flex-1 gap-px p-px"
+            style={{
+              gridTemplateColumns: `repeat(${channels.length}, 1fr)`,
+              background: "var(--hairline)",
+            }}
+          >
+            {channels.map((ch) => (
+              <MixerChannel key={ch.id} channel={ch} />
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="nle-scroll flex min-h-0 flex-col gap-2 bg-panel p-3">
         <SectionHead>Levels</SectionHead>
-        <Row label="Dialogue"><span className="font-mono text-[11px]">0.0 dB</span></Row>
-        <Row label="Music"><span className="font-mono text-[11px]">-8.0 dB</span></Row>
-        <Row label="SFX"><span className="font-mono text-[11px]">-4.0 dB</span></Row>
-        <Row label="Master"><span className="font-mono text-[11px]">0.0 dB</span></Row>
+        {channels.length === 0 ? (
+          <div className="text-[10.5px] text-fg-muted">No channels.</div>
+        ) : (
+          channels.map((ch) => (
+            <Row key={ch.id} label={ch.name}>
+              <span className="font-mono text-[11px]">
+                {ch.vol >= 0 ? "+" : ""}
+                {ch.vol.toFixed(1)} dB
+              </span>
+            </Row>
+          ))
+        )}
 
         <SectionHead className="pt-1.5">Auto-duck</SectionHead>
         <Row label="On dialogue"><Switch on={true} size="sm" /></Row>
@@ -156,49 +299,49 @@ export function AudioMode() {
 
         <SectionHead className="pt-1.5">Generation</SectionHead>
         <Row label="Provider"><span className="text-[11px]">Lyria</span></Row>
-        <Row label="Mood"><span className="text-[11px]">Upbeat</span></Row>
-        <Row label="BPM"><span className="font-mono text-[11px]">128</span></Row>
-
-        <SectionHead className="pt-1.5">EQ</SectionHead>
-        <Row label="Low"><span className="font-mono text-[11px]">+2 dB</span></Row>
-        <Row label="Mid"><span className="font-mono text-[11px]">0 dB</span></Row>
-        <Row label="High"><span className="font-mono text-[11px]">+1 dB</span></Row>
       </div>
     </div>
   );
 }
 
-function MusicRow({ track }: { track: MusicTrack }) {
+function EmptyAudio() {
+  return (
+    <div className="flex flex-col items-center gap-1.5 px-2 py-5 text-center">
+      <Music className="size-7 text-fg-faint" />
+      <div className="text-[11px] text-fg-muted">No audio yet</div>
+      <div className="text-[10px] text-fg-subtle">
+        Upload audio in Assets, or run Generate with Lyria
+      </div>
+    </div>
+  );
+}
+
+function MusicRow({ track }: { track: MusicTrackDisplay }) {
   return (
     <div
       className="flex cursor-pointer items-center gap-1.5 rounded-sm p-1.5"
       style={{
-        background: track.active ? "var(--accent-soft)" : "var(--bg-panel-2)",
-        border: `1px solid ${track.active ? "var(--accent)" : "var(--hairline)"}`,
+        background: "var(--bg-panel-2)",
+        border: "1px solid var(--hairline)",
       }}
     >
       <button
         type="button"
         className="grid size-5 shrink-0 place-items-center rounded-sm"
-        style={{
-          background: track.active ? "var(--accent)" : "var(--bg-panel-3)",
-          color: track.active ? "#fff" : "var(--fg-muted)",
-        }}
+        style={{ background: "var(--bg-panel-3)", color: "var(--fg-muted)" }}
       >
         <Play className="size-2.5" fill="currentColor" />
       </button>
       <div className="min-w-0 flex-1">
         <div className="truncate text-[11px] font-medium text-fg-strong">{track.name}</div>
-        <div className="font-mono text-[9px] text-fg-muted">
-          {track.bpm} - {track.duration}
-        </div>
+        <div className="font-mono text-[9px] text-fg-muted">{track.meta}</div>
       </div>
       <Waveform kind="music" width={40} height={18} color="rgba(74,158,255,0.5)" />
     </div>
   );
 }
 
-function MixerChannel({ channel }: { channel: Channel }) {
+function MixerChannel({ channel }: { channel: MixerChannelData }) {
   return (
     <div className="flex min-w-0 flex-col gap-2 bg-panel px-2.5 py-3">
       <div
@@ -291,9 +434,7 @@ function Fader({ value = 0 }: { value?: number }) {
           transform: "translateY(-50%)",
         }}
       >
-        <div
-          className="absolute inset-x-0 top-1/2 h-px bg-accent"
-        />
+        <div className="absolute inset-x-0 top-1/2 h-px bg-accent" />
       </div>
     </div>
   );

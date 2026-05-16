@@ -14,8 +14,8 @@ import {
 } from "lucide-react";
 import { Kbd } from "@/components/atoms/Kbd";
 import { ClipThumb } from "@/components/atoms/ClipThumb";
-import { apiClient, type HealthStatus, type ProjectDTO } from "@/lib/api";
-import { useEditorStore, type Project } from "@/stores/editor-store";
+import { apiClient, type AssetSummary, type HealthStatus, type ProjectDTO } from "@/lib/api";
+import { useEditorStore, type Asset, type Project } from "@/stores/editor-store";
 import { fmtRelative, fmtTime } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
@@ -33,6 +33,26 @@ function toProject(dto: ProjectDTO): Project {
   };
 }
 
+function summaryToAsset(raw: AssetSummary): Asset {
+  return {
+    id: raw.asset_id,
+    filename: raw.filename,
+    sizeBytes: raw.size_bytes,
+    signedUrl: raw.signed_url,
+    geminiFileName: raw.gemini_file_name,
+    durationSeconds: raw.duration_seconds,
+    contentType: raw.content_type,
+    kind: raw.kind,
+    status: "ready",
+    pipeline: {
+      upload: "ok",
+      transcript: "idle",
+      frames: "idle",
+      timeline: "idle",
+    },
+  };
+}
+
 function ignoreBackendFailure(): void {
   return;
 }
@@ -47,6 +67,7 @@ export function Splash() {
   const setActiveProject = useEditorStore((s) => s.setActiveProject);
   const setCurrentView = useEditorStore((s) => s.setCurrentView);
   const setProject = useEditorStore((s) => s.setProject);
+  const addAsset = useEditorStore((s) => s.addAsset);
   const reset = useEditorStore((s) => s.reset);
 
   const [filter, setFilter] = useState("");
@@ -66,9 +87,7 @@ export function Splash() {
   useEffect(() => {
     apiClient
       .listProjects()
-      .then((rows) => {
-        if (rows.length > 0) setProjects(rows.map(toProject));
-      })
+      .then((rows) => setProjects(rows.map(toProject)))
       .catch(ignoreBackendFailure);
   }, [setProjects]);
 
@@ -85,12 +104,25 @@ export function Splash() {
 
   const openProject = useCallback(
     (id: string) => {
+      reset();
       setActiveProject(id);
       const target = projects.find((p) => p.id === id);
       if (target) setProject(target);
       setCurrentView("editor");
+      apiClient
+        .listProjectAssets(id)
+        .then((rows) => {
+          const existing = new Set(
+            useEditorStore.getState().assets.map((a) => a.id),
+          );
+          for (const raw of rows) {
+            if (existing.has(raw.asset_id)) continue;
+            addAsset(summaryToAsset(raw));
+          }
+        })
+        .catch(ignoreBackendFailure);
     },
-    [projects, setActiveProject, setCurrentView, setProject],
+    [projects, reset, setActiveProject, setCurrentView, setProject, addAsset],
   );
 
   const recentCount = projects.length;
@@ -152,7 +184,7 @@ export function Splash() {
               iconBg="bg-[rgba(168,120,255,0.18)]"
               iconColor="text-gen"
               title="Try the sample"
-              hint="45-min podcast · pre-analyzed"
+              hint="Sample footage from samples/"
               onClick={startWizard}
             />
           </div>

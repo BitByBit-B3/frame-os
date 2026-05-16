@@ -1,6 +1,6 @@
 import { useState } from "react";
 import {
-  Send,
+  ArrowUp,
   Loader2,
   Wrench,
   Brain,
@@ -9,23 +9,21 @@ import {
   Users,
   Sparkles,
   Paperclip,
-  ChevronDown,
+  Mic,
+  Pin,
   X,
 } from "lucide-react";
-import { apiClient, type ToolCallEvent } from "@/lib/api";
+import { apiClient } from "@/lib/api";
+import { executeToolCall, type ToolCallLog } from "@/lib/chat-tools";
 import { useEditorStore } from "@/stores/editor-store";
 import type { Timeline } from "@/types/timeline";
+import type { PinnedRef } from "@/stores/editor-store";
 import type { CrewRoleName } from "@/types/crew";
 import { AIToolsPanel, type AITool } from "./AIToolsPanel";
+import { PinnedRefChip } from "./chat/PinnedRefChip";
+import { TabStrip } from "@/components/atoms/TabStrip";
+import { fmtTC } from "@/lib/time";
 import { cn } from "@/lib/utils";
-
-interface ToolCallLog {
-  id: string;
-  name: string;
-  arguments: Record<string, unknown>;
-  ok: boolean;
-  message?: string;
-}
 
 interface AgentCard {
   id: string;
@@ -46,6 +44,7 @@ interface ChatMessage {
   toolCalls?: ToolCallLog[];
   agentCards?: AgentCard[];
   crewSummary?: string;
+  refs?: PinnedRef[];
 }
 
 function findLastCardIndex(cards: AgentCard[], role: CrewRoleName): number {
@@ -69,89 +68,24 @@ export function ChatPanel() {
   const [streaming, setStreaming] = useState(false);
   const [agenticMode, setAgenticMode] = useState(false);
   const [toolsOpen, setToolsOpen] = useState(false);
+  const [composerMode, setComposerMode] = useState<"edit" | "ask">("edit");
 
   const timeline = useEditorStore((s) => s.timeline);
   const activeAssetId = useEditorStore((s) => s.activeAssetId);
   const setTimeline = useEditorStore((s) => s.setTimeline);
-  const trimClip = useEditorStore((s) => s.trimClip);
-  const deleteClip = useEditorStore((s) => s.deleteClip);
-  const addCaption = useEditorStore((s) => s.addCaption);
+  const pinnedRefs = useEditorStore((s) => s.pinnedRefs);
+  const pinRef = useEditorStore((s) => s.pinRef);
+  const unpinRef = useEditorStore((s) => s.unpinRef);
+  const clearPinned = useEditorStore((s) => s.clearPinned);
+  const playhead = useEditorStore((s) => s.playhead);
 
-  function clipExists(id: string): boolean {
-    const t = useEditorStore.getState().timeline;
-    if (!t) return false;
-    return t.tracks.some((tr) =>
-      (tr.clips ?? []).some((c) => c.id === id),
-    );
-  }
-
-  function executeToolCall(call: ToolCallEvent): ToolCallLog {
-    const args = call.arguments;
-    const base = { id: call.id, name: call.name, arguments: args };
-    try {
-      switch (call.name) {
-        case "trim_clip": {
-          const clipId = String(args.clip_id ?? "");
-          const inS = Number(args.in_seconds ?? 0);
-          const outS = Number(args.out_seconds ?? 0);
-          if (!clipExists(clipId)) {
-            return {
-              ...base,
-              ok: false,
-              message: `no clip "${clipId}" in timeline - run Auto-Edit first`,
-            };
-          }
-          trimClip(clipId, inS, outS);
-          return {
-            ...base,
-            ok: true,
-            message: `trimmed ${clipId} to ${inS.toFixed(2)}-${outS.toFixed(2)}s`,
-          };
-        }
-        case "delete_clip": {
-          const clipId = String(args.clip_id ?? "");
-          if (!clipExists(clipId)) {
-            return {
-              ...base,
-              ok: false,
-              message: `no clip "${clipId}" in timeline`,
-            };
-          }
-          deleteClip(clipId);
-          return { ...base, ok: true, message: `deleted ${clipId}` };
-        }
-        case "add_caption": {
-          if (!useEditorStore.getState().timeline) {
-            return {
-              ...base,
-              ok: false,
-              message: "no timeline - run Auto-Edit first",
-            };
-          }
-          const text = String(args.text ?? "");
-          const start = Number(args.start ?? 0);
-          const end = Number(args.end ?? 0);
-          const style = String(args.style ?? "default") as
-            | "default"
-            | "highlight"
-            | "viral";
-          addCaption({ text, start, end, style });
-          return {
-            ...base,
-            ok: true,
-            message: `caption "${text}" @ ${start.toFixed(2)}-${end.toFixed(2)}s`,
-          };
-        }
-        default:
-          return { ...base, ok: false, message: `unknown tool: ${call.name}` };
-      }
-    } catch (err) {
-      return {
-        ...base,
-        ok: false,
-        message: err instanceof Error ? err.message : String(err),
-      };
-    }
+  function pinPlayhead() {
+    pinRef({
+      id: crypto.randomUUID(),
+      kind: "frame",
+      label: `Moment @ ${fmtTC(playhead)}`,
+      range: fmtTC(playhead),
+    });
   }
 
   function stripModelToolCallNoise(text: string): string {
@@ -212,6 +146,7 @@ export function ChatPanel() {
   async function runCrew(
     _text: string,
     history: Array<{ role: string; content: string }>,
+    refsSnapshot: PinnedRef[],
   ): Promise<void> {
     const assistantId = crypto.randomUUID();
     setMessages((m) => [
@@ -229,6 +164,7 @@ export function ChatPanel() {
         messages: history,
         timeline: timeline ?? undefined,
         assetId: activeAssetId,
+        pinnedRefs: refsSnapshot,
       });
       let provider: string | undefined;
       while (true) {
@@ -343,11 +279,19 @@ export function ChatPanel() {
     if (!text || streaming) return;
     setInput("");
 
+    const refsSnapshot = pinnedRefs;
+
     setMessages((m) => [
       ...m,
-      { id: crypto.randomUUID(), role: "user", text },
+      {
+        id: crypto.randomUUID(),
+        role: "user",
+        text,
+        refs: refsSnapshot.length > 0 ? refsSnapshot : undefined,
+      },
     ]);
 
+    clearPinned();
     setStreaming(true);
 
     if (!timeline && activeAssetId) {
@@ -369,14 +313,20 @@ export function ChatPanel() {
       return;
     }
 
+    const contextSuffix =
+      refsSnapshot.length > 0
+        ? `\n\n[pinned refs]\n${refsSnapshot
+            .map((r) => `- ${r.kind}: ${r.label} (${r.range})`)
+            .join("\n")}`
+        : "";
     const history = [
       ...messages.map((m) => ({ role: m.role, content: m.text })),
-      { role: "user" as const, content: text },
+      { role: "user" as const, content: text + contextSuffix },
     ];
 
     if (agenticMode) {
       try {
-        await runCrew(text, history);
+        await runCrew(text, history, refsSnapshot);
       } finally {
         setStreaming(false);
       }
@@ -394,6 +344,7 @@ export function ChatPanel() {
         messages: history,
         timeline: timeline ?? undefined,
         assetId: activeAssetId,
+        pinnedRefs: refsSnapshot,
       });
       let acc = "";
       let provider: string | undefined;
@@ -445,7 +396,9 @@ export function ChatPanel() {
     ? "upload + select a video first"
     : !timeline
     ? 'try: "make a 15s viral short" or "highlight the best 10s"'
-    : 'try: "trim clip c0 to 2-6s" or "delete clip c1"';
+    : composerMode === "ask"
+      ? "Ask a question..."
+      : 'try: "trim clip c0 to 2-6s" or "delete clip c1"';
 
   function pickTool(tool: AITool) {
     setToolsOpen(false);
@@ -462,8 +415,15 @@ export function ChatPanel() {
             {messages.map((msg) => (
               <div key={msg.id} className="flex flex-col gap-1">
                 {msg.role === "user" ? (
-                  <div className="flex justify-end">
-                    <div className="max-w-[85%] rounded-sm border border-hairline bg-panel-2 px-2.5 py-1.5 text-[11.5px] leading-snug">
+                  <div className="flex flex-col items-end gap-1">
+                    {msg.refs && msg.refs.length > 0 && (
+                      <div className="flex w-full max-w-[85%] flex-col gap-[3px]">
+                        {msg.refs.map((r) => (
+                          <PinnedRefChip key={r.id} pin={r} mini />
+                        ))}
+                      </div>
+                    )}
+                    <div className="max-w-[85%] rounded-sm border border-hairline bg-panel-2 px-2.5 py-1.5 text-[11.5px] leading-[1.45] text-fg-default">
                       {msg.text}
                     </div>
                   </div>
@@ -558,12 +518,12 @@ export function ChatPanel() {
       <div className="relative border-t border-hairline px-2.5 pb-2 pt-1.5">
         {toolsOpen && (
           <div
-            className="absolute bottom-full left-2.5 right-2.5 z-10 max-h-[360px] overflow-y-auto rounded-md border border-border bg-panel p-2.5"
+            className="absolute bottom-[calc(100%-1px)] left-2.5 right-2.5 z-10 max-h-[360px] overflow-y-auto rounded-md border border-border bg-panel p-2.5"
             style={{ boxShadow: "0 -8px 24px rgba(0,0,0,0.4)" }}
           >
             <div className="mb-2 flex items-center gap-1.5 border-b border-hairline pb-1.5">
               <Sparkles className="size-3 text-accent" />
-              <span className="text-[11px] font-semibold">AI Tools</span>
+              <span className="text-[11px] font-semibold text-fg-strong">AI Tools</span>
               <span className="text-[10px] text-fg-subtle">20 actions</span>
               <div className="flex-1" />
               <button
@@ -571,85 +531,127 @@ export function ChatPanel() {
                 onClick={() => setToolsOpen(false)}
                 className="grid size-[22px] place-items-center rounded-sm text-fg-muted hover:bg-panel-3 hover:text-fg-strong"
               >
-                <X className="size-3" />
+                <X className="size-2.5" />
               </button>
             </div>
             <AIToolsPanel onPick={pickTool} />
           </div>
         )}
 
-        <div className="flex items-center gap-1 pb-1">
-          <button
-            type="button"
-            onClick={() => setToolsOpen((v) => !v)}
-            className={cn(
-              "inline-flex h-5 items-center gap-1 rounded-sm border px-1.5 text-[10.5px] transition-colors",
-              toolsOpen
-                ? "border-accent bg-accent-soft text-accent"
-                : "border-hairline bg-panel-2 text-fg-default hover:bg-panel-3",
-            )}
-          >
-            <Sparkles className="size-2.5" />
-            AI Tools
-            <ChevronDown className="size-2.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setAgenticMode((v) => !v)}
-            aria-pressed={agenticMode}
-            title={
-              agenticMode
-                ? "Crew mode on - planner + specialists"
-                : "Crew mode off - single chat agent"
-            }
-            className={cn(
-              "inline-flex h-5 items-center gap-1 rounded-sm border px-1.5 text-[10.5px] transition-colors",
-              agenticMode
-                ? "border-accent bg-accent-soft text-accent"
-                : "border-hairline bg-panel-2 text-fg-default hover:bg-panel-3",
-            )}
-          >
-            <Users className="size-2.5" />
-            Crew
-          </button>
-          <div className="flex-1" />
-          <button
-            type="button"
-            title="Attach"
-            className="grid size-5 place-items-center rounded-sm text-fg-muted hover:bg-panel-3 hover:text-fg-strong"
-          >
-            <Paperclip className="size-2.5" />
-          </button>
-        </div>
+        {pinnedRefs.length > 0 && (
+          <div className="mb-[5px] flex flex-col gap-[3px]">
+            {pinnedRefs.map((p) => (
+              <PinnedRefChip
+                key={p.id}
+                pin={p}
+                onRemove={() => unpinRef(p.id)}
+              />
+            ))}
+          </div>
+        )}
 
-        <div className="flex items-center gap-1.5 rounded-sm border border-hairline bg-input px-2 focus-within:border-accent">
-          <input
-            type="text"
+        <div className="flex flex-col gap-1.5 rounded-sm border border-hairline bg-input px-[9px] py-[7px] focus-within:border-accent">
+          <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") send();
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                send();
+              }
             }}
-            placeholder={placeholder}
+            placeholder={
+              pinnedRefs.length > 0 ? "How should I change this?" : placeholder
+            }
             disabled={streaming}
-            className="h-6 min-w-0 flex-1 bg-transparent text-[11.5px] text-fg-default outline-none placeholder:text-fg-subtle disabled:opacity-50"
+            rows={2}
+            className="w-full resize-none border-none bg-transparent text-[11.5px] leading-[1.45] text-fg-default outline-none placeholder:text-fg-subtle disabled:opacity-50"
           />
-          <button
-            type="button"
-            onClick={send}
-            disabled={!input.trim() || streaming}
-            className="grid size-5 place-items-center rounded-sm bg-accent text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
-            aria-label="send"
-          >
-            {streaming ? (
-              <Loader2 className="size-3 animate-spin" />
-            ) : (
-              <Send className="size-3" />
-            )}
-          </button>
+          <div className="flex items-center gap-1">
+            <ComposerTBtn
+              title="AI tools"
+              active={toolsOpen}
+              onClick={() => setToolsOpen((v) => !v)}
+            >
+              <Sparkles className="size-3" />
+            </ComposerTBtn>
+            <ComposerTBtn title="Attach file">
+              <Paperclip className="size-3" />
+            </ComposerTBtn>
+            <ComposerTBtn title="Voice">
+              <Mic className="size-3" />
+            </ComposerTBtn>
+            <ComposerTBtn title="Reference playhead" onClick={pinPlayhead}>
+              <Pin className="size-3" />
+            </ComposerTBtn>
+            <ComposerTBtn
+              title={
+                agenticMode
+                  ? "Crew mode on - planner + specialists"
+                  : "Crew mode off - single chat agent"
+              }
+              active={agenticMode}
+              onClick={() => setAgenticMode((v) => !v)}
+            >
+              <Users className="size-3" />
+            </ComposerTBtn>
+            <div className="flex-1" />
+            <TabStrip
+              size="sm"
+              tabs={[
+                { id: "edit", label: "Edit" },
+                { id: "ask", label: "Ask" },
+              ]}
+              active={composerMode}
+              onChange={(next) => setComposerMode(next as "edit" | "ask")}
+            />
+            <button
+              type="button"
+              onClick={send}
+              disabled={!input.trim() || streaming}
+              className="grid size-[22px] place-items-center rounded-sm bg-accent text-white transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+              aria-label="send"
+              title="Send"
+            >
+              {streaming ? (
+                <Loader2 className="size-3 animate-spin" />
+              ) : (
+                <ArrowUp className="size-3" />
+              )}
+            </button>
+          </div>
+        </div>
+        <div className="mt-1 flex justify-between font-mono text-[9.5px] text-fg-subtle">
+          <span>Gemini 3 Pro</span>
+          <span>{"⌘/ focus · ⌘⇧A tools"}</span>
         </div>
       </div>
     </div>
+  );
+}
+
+interface ComposerTBtnProps {
+  children: React.ReactNode;
+  title: string;
+  active?: boolean;
+  onClick?: () => void;
+}
+
+function ComposerTBtn({ children, title, active, onClick }: ComposerTBtnProps) {
+  return (
+    <button
+      type="button"
+      title={title}
+      onClick={onClick}
+      className={cn(
+        "grid size-[22px] place-items-center rounded-sm transition-colors",
+        active
+          ? "bg-accent-soft text-accent"
+          : "text-fg-muted hover:bg-panel-3 hover:text-fg-strong",
+      )}
+    >
+      {children}
+    </button>
   );
 }
 

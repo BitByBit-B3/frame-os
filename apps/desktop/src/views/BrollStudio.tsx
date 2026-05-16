@@ -4,28 +4,13 @@ import {
   Sparkles,
   Plus,
   RefreshCw,
-  Play,
   Loader2,
+  Film,
 } from "lucide-react";
-import { ClipThumb } from "@/components/atoms/ClipThumb";
-import { apiClient } from "@/lib/api";
-import { useEditorStore } from "@/stores/editor-store";
+import { apiClient, type GenerateVideoResponse } from "@/lib/api";
+import { useEditorStore, type Asset } from "@/stores/editor-store";
 
-interface VariantState {
-  id: string;
-  label: string;
-  paletteIdx: number;
-  generating: boolean;
-  pct?: number;
-  signedUrl?: string;
-}
-
-const VARIANT_SLOTS: ReadonlyArray<Omit<VariantState, "generating">> = [
-  { id: "slot-1", label: "cinematic-desk-01", paletteIdx: 0 },
-  { id: "slot-2", label: "cinematic-desk-02", paletteIdx: 4 },
-  { id: "slot-3", label: "cinematic-desk-03", paletteIdx: 11 },
-  { id: "slot-4", label: "cinematic-desk-04", paletteIdx: 9 },
-];
+const DEFAULT_VARIANT_COUNT = 4;
 
 const SUGGESTED_PROMPTS: ReadonlyArray<string> = [
   "Cozy reading nook, golden hour",
@@ -35,62 +20,189 @@ const SUGGESTED_PROMPTS: ReadonlyArray<string> = [
   "Steam rising from a coffee cup",
 ];
 
+interface VariantState {
+  key: string;
+  generating: boolean;
+  pct?: number;
+  signedUrl?: string;
+  assetId?: string;
+  filename?: string;
+  durationSeconds?: number | null;
+  error?: string;
+}
+
+function generatedVideoToAsset(res: GenerateVideoResponse, indexLabel: string): Asset {
+  return {
+    id: res.asset_id,
+    filename: res.filename ?? `gen-vid-${indexLabel}.mp4`,
+    sizeBytes: 0,
+    signedUrl: res.signed_url,
+    geminiFileName: null,
+    durationSeconds: res.duration_seconds ?? 8,
+    contentType: res.content_type ?? "video/mp4",
+    kind: "video",
+    status: "ready",
+    pipeline: {
+      upload: "ok",
+      transcript: "ok",
+      frames: "ok",
+      timeline: "ok",
+    },
+    origin: "generated",
+    generatedBy: "veo",
+  };
+}
+
 export function BrollStudio() {
   const setCurrentView = useEditorStore((s) => s.setCurrentView);
   const project = useEditorStore((s) => s.project);
-  const [prompt, setPrompt] = useState(
-    "cinematic shot of a laptop on a desk, soft window light, shallow depth of field, warm tones",
-  );
-  const [selected, setSelected] = useState<string>(VARIANT_SLOTS[0]?.id ?? "");
-  const [variants, setVariants] = useState<VariantState[]>(
-    VARIANT_SLOTS.map((v) => ({ ...v, generating: false })),
-  );
+  const addAsset = useEditorStore((s) => s.addAsset);
+  const addClip = useEditorStore((s) => s.addClip);
+  const addImageStill = useEditorStore((s) => s.addImageStill);
+  const timeline = useEditorStore((s) => s.timeline);
+  const playhead = useEditorStore((s) => s.playhead);
+  const [prompt, setPrompt] = useState("");
+  const [variants, setVariants] = useState<VariantState[]>([]);
+  const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const generateOne = useCallback(
     async (index: number) => {
-      const slot = VARIANT_SLOTS[index];
-      if (!slot) return;
-      setVariants((curr) =>
-        curr.map((v, i) =>
-          i === index ? { ...v, generating: true, pct: 10 } : v,
-        ),
-      );
+      if (!prompt.trim()) return;
+      setVariants((curr) => {
+        const next = curr.slice();
+        const existing = next[index];
+        next[index] = existing
+          ? { ...existing, generating: true, pct: 10, error: undefined }
+          : { key: crypto.randomUUID(), generating: true, pct: 10 };
+        return next;
+      });
       try {
         const response = await apiClient.generateVideo({
           prompt,
           duration_seconds: 8,
           project_id: project?.id,
         });
-        setVariants((curr) =>
-          curr.map((v, i) =>
-            i === index
-              ? {
-                  ...v,
-                  generating: false,
-                  signedUrl: response.signed_url,
-                  pct: 100,
-                }
-              : v,
-          ),
-        );
+        const indexLabel = `${index}-${Date.now()}`;
+        addAsset(generatedVideoToAsset(response, indexLabel));
+        setVariants((curr) => {
+          const next = curr.slice();
+          const prev = next[index];
+          next[index] = {
+            key: prev?.key ?? crypto.randomUUID(),
+            generating: false,
+            pct: 100,
+            signedUrl: response.signed_url,
+            assetId: response.asset_id,
+            filename: response.filename ?? `gen-vid-${indexLabel}.mp4`,
+            durationSeconds: response.duration_seconds ?? 8,
+          };
+          return next;
+        });
       } catch (err) {
-        setError(err instanceof Error ? err.message : String(err));
-        setVariants((curr) =>
-          curr.map((v, i) => (i === index ? { ...v, generating: false } : v)),
-        );
+        const msg = err instanceof Error ? err.message : String(err);
+        setError(msg);
+        setVariants((curr) => {
+          const next = curr.slice();
+          const slot = next[index];
+          if (slot) next[index] = { ...slot, generating: false, error: msg };
+          return next;
+        });
       }
     },
-    [prompt, project?.id],
+    [addAsset, project?.id, prompt],
   );
 
-  async function generateAll() {
+  async function generateBatch() {
+    if (!prompt.trim()) {
+      setError("Write a prompt first.");
+      return;
+    }
     setError(null);
     setBusy(true);
-    await Promise.all(VARIANT_SLOTS.map((_, i) => generateOne(i)));
+    const count = Math.max(variants.length, DEFAULT_VARIANT_COUNT);
+    setVariants((curr) => {
+      const next: VariantState[] = [];
+      for (let i = 0; i < count; i += 1) {
+        const existing = curr[i];
+        next[i] = existing
+          ? { ...existing, generating: true, pct: 10, error: undefined }
+          : { key: crypto.randomUUID(), generating: true, pct: 10 };
+      }
+      return next;
+    });
+    await Promise.all(Array.from({ length: count }).map((_, i) => generateOne(i)));
     setBusy(false);
   }
+
+  function placeVariant(variant: VariantState) {
+    if (!variant.signedUrl) {
+      setError("This variant hasn't generated yet.");
+      return;
+    }
+    const duration = variant.durationSeconds ?? 8;
+    if (timeline) {
+      addClip(
+        {
+          id: `gen-clip-${variant.key}-${Date.now()}`,
+          source: variant.signedUrl,
+          in: 0,
+          out: duration,
+          start: playhead,
+          transform: {},
+        },
+        1,
+      );
+    } else {
+      addImageStill({
+        id: `gen-still-${variant.key}-${Date.now()}`,
+        source: variant.signedUrl,
+        start: playhead,
+        duration,
+        transform: {},
+      });
+    }
+    setCurrentView("editor");
+  }
+
+  function placeAll() {
+    const ready = variants.filter((v) => !!v.signedUrl);
+    if (ready.length === 0) {
+      setError("Generate at least one variant first.");
+      return;
+    }
+    let cursor = playhead;
+    for (const variant of ready) {
+      const dur = variant.durationSeconds ?? 8;
+      if (timeline) {
+        addClip(
+          {
+            id: `gen-clip-${variant.key}-${Date.now()}-${cursor.toFixed(2)}`,
+            source: variant.signedUrl ?? "",
+            in: 0,
+            out: dur,
+            start: cursor,
+            transform: {},
+          },
+          1,
+        );
+      } else {
+        addImageStill({
+          id: `gen-still-${variant.key}-${Date.now()}-${cursor.toFixed(2)}`,
+          source: variant.signedUrl ?? "",
+          start: cursor,
+          duration: dur,
+          transform: {},
+        });
+      }
+      cursor += dur;
+    }
+    setCurrentView("editor");
+  }
+
+  const generatedCount = variants.filter((v) => v.signedUrl).length;
+  const inFlightCount = variants.filter((v) => v.generating).length;
 
   return (
     <div className="flex h-screen w-screen flex-col bg-canvas text-fg-default">
@@ -123,36 +235,15 @@ export function BrollStudio() {
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
               rows={4}
-              className="w-full resize-none border border-hairline bg-input px-2.5 py-2 font-mono text-[11px] leading-relaxed text-fg-strong outline-none"
+              placeholder="describe the b-roll shot..."
+              className="w-full resize-none border border-hairline bg-input px-2.5 py-2 font-mono text-[11px] leading-relaxed text-fg-strong outline-none placeholder:text-fg-faint"
             />
-
-            <div>
-              <SectionHead className="pb-1">Reference</SectionHead>
-              <div className="flex items-center gap-1.5 border border-hairline bg-panel-2 p-1.5">
-                <ClipThumb palette={4} count={1} style={{ width: 60, height: 34 }} />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate font-mono text-[10.5px] font-medium">
-                    b-roll-studio.mp4
-                  </div>
-                  <div className="text-[9px] text-fg-muted">style match</div>
-                </div>
-                <button
-                  type="button"
-                  className="grid size-5 place-items-center rounded-sm text-fg-muted hover:bg-panel-3 hover:text-fg-default"
-                >
-                  <X className="size-3" />
-                </button>
-              </div>
-            </div>
 
             <div>
               <SectionHead className="pb-1">Settings</SectionHead>
               <Row label="Duration"><span className="font-mono text-[11px]">8s</span></Row>
               <Row label="Aspect"><span className="text-[11px]">16:9</span></Row>
-              <Row label="Motion"><span className="text-[11px]">Subtle</span></Row>
-              <Row label="Mood"><span className="text-[11px]">Warm cinematic</span></Row>
-              <Row label="Camera"><span className="text-[11px]">Dolly in</span></Row>
-              <Row label="Variants"><span className="font-mono text-[11px]">4</span></Row>
+              <Row label="Variants"><span className="font-mono text-[11px]">{DEFAULT_VARIANT_COUNT}</span></Row>
             </div>
 
             <div>
@@ -173,27 +264,28 @@ export function BrollStudio() {
 
             <button
               type="button"
-              onClick={() => void generateAll()}
-              disabled={busy}
-              className="mt-1 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-sm bg-accent px-3 text-[12px] font-medium text-white hover:bg-accent-hover disabled:opacity-60"
+              onClick={() => void generateBatch()}
+              disabled={busy || !prompt.trim()}
+              className="mt-1 inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-sm bg-accent px-3 text-[12px] font-medium text-white hover:bg-accent-hover disabled:opacity-50"
             >
               {busy ? (
                 <Loader2 className="size-3.5 animate-spin" />
               ) : (
                 <Sparkles className="size-3.5" />
               )}
-              Generate 4 variants - ~75s
+              Generate {DEFAULT_VARIANT_COUNT} variants
             </button>
-            <div className="text-center text-[9.5px] text-fg-muted">
-              Cost: ~$0.40 - 4/50 this month
-            </div>
           </div>
         </div>
 
         <div className="nle-scroll min-h-0 p-4">
           <div className="mb-3.5 flex items-center gap-2">
             <div>
-              <div className="text-[14px] font-semibold">Generated - 4 of 4</div>
+              <div className="text-[14px] font-semibold">
+                {variants.length === 0
+                  ? "B-roll Studio"
+                  : `Generated - ${generatedCount} of ${variants.length}`}
+              </div>
               <div className="text-[10.5px] text-fg-muted">
                 Pick a variant to place on V2 at the playhead
               </div>
@@ -201,13 +293,21 @@ export function BrollStudio() {
             <div className="flex-1" />
             <button
               type="button"
-              className="inline-flex h-6 items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-2 text-[11px] hover:bg-panel-3"
+              onClick={placeAll}
+              disabled={generatedCount === 0}
+              className="inline-flex h-6 items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-2 text-[11px] hover:bg-panel-3 disabled:opacity-50"
             >
               Place all
             </button>
             <button
               type="button"
-              className="inline-flex h-6 items-center gap-1 rounded-sm bg-accent px-2 text-[11px] font-medium text-white hover:bg-accent-hover"
+              onClick={() => {
+                if (selectedIdx == null) return;
+                const target = variants[selectedIdx];
+                if (target) placeVariant(target);
+              }}
+              disabled={selectedIdx == null || !variants[selectedIdx]?.signedUrl}
+              className="inline-flex h-6 items-center gap-1 rounded-sm bg-accent px-2 text-[11px] font-medium text-white hover:bg-accent-hover disabled:opacity-50"
             >
               Place selected
             </button>
@@ -215,30 +315,49 @@ export function BrollStudio() {
 
           {error && (
             <div className="mb-3 rounded-sm border border-danger bg-danger/10 px-3 py-2 font-mono text-[10px] text-danger">
-              generation failed: {error}
+              {error}
             </div>
           )}
 
-          <div className="grid grid-cols-2 gap-3">
-            {variants.map((v, i) => (
-              <BrollVariant
-                key={v.id}
-                variant={v}
-                selected={selected === v.id}
-                onSelect={() => setSelected(v.id)}
-                onRegenerate={() => void generateOne(i)}
-              />
-            ))}
-          </div>
+          {variants.length === 0 ? (
+            <EmptyBroll />
+          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              {variants.map((v, i) => (
+                <BrollVariant
+                  key={v.key}
+                  variant={v}
+                  selected={selectedIdx === i}
+                  onSelect={() => setSelectedIdx(i)}
+                  onPlace={() => placeVariant(v)}
+                  onRegenerate={() => void generateOne(i)}
+                />
+              ))}
+            </div>
+          )}
 
           <div className="mt-4">
-            <SectionHead className="pb-1.5">Pending in queue - 0</SectionHead>
-            <div
-              className="rounded-sm border border-dashed border-hairline bg-panel p-3.5 text-center text-[11px] text-fg-muted"
-            >
-              No jobs queued. Generate to start one.
+            <SectionHead className="pb-1.5">Pending in queue - {inFlightCount}</SectionHead>
+            <div className="rounded-sm border border-dashed border-hairline bg-panel p-3.5 text-center text-[11px] text-fg-muted">
+              {inFlightCount === 0
+                ? "No jobs queued. Generate to start one."
+                : `${inFlightCount} variants in progress...`}
             </div>
           </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EmptyBroll() {
+  return (
+    <div className="grid place-items-center rounded-sm border border-dashed border-hairline bg-panel p-12 text-center">
+      <div className="flex flex-col items-center gap-2">
+        <Film className="size-8 text-fg-faint" />
+        <div className="text-[12px] font-medium text-fg-muted">No variants yet</div>
+        <div className="text-[10.5px] text-fg-subtle">
+          Write a prompt, then click Generate
         </div>
       </div>
     </div>
@@ -249,11 +368,13 @@ function BrollVariant({
   variant,
   selected,
   onSelect,
+  onPlace,
   onRegenerate,
 }: {
   variant: VariantState;
   selected: boolean;
   onSelect: () => void;
+  onPlace: () => void;
   onRegenerate: () => void;
 }) {
   return (
@@ -296,39 +417,27 @@ function BrollVariant({
             style={{ objectFit: "cover" }}
             controls
           />
+        ) : variant.error ? (
+          <div className="grid h-full w-full place-items-center bg-danger/15 p-2 text-center font-mono text-[9.5px] text-danger">
+            {variant.error}
+          </div>
         ) : (
-          <>
-            <ClipThumb palette={variant.paletteIdx} count={3} style={{ aspectRatio: "16 / 9" }} />
-            <div className="absolute right-1.5 top-1.5 flex gap-1">
-              <button
-                type="button"
-                className="grid size-5 place-items-center rounded-sm text-white"
-                style={{ background: "rgba(0,0,0,0.6)" }}
-              >
-                <Play className="size-3" fill="currentColor" />
-              </button>
-            </div>
-            <div
-              className="absolute bottom-1 left-1.5 px-1.5 font-mono text-[9px]"
-              style={{
-                color: "rgba(255,255,255,0.85)",
-                background: "rgba(0,0,0,0.5)",
-              }}
-            >
-              0:08
-            </div>
-          </>
+          <div className="grid h-full w-full place-items-center bg-panel-2 text-fg-faint">
+            <Film className="size-6" />
+          </div>
         )}
       </div>
       <div className="mt-1 flex items-center gap-1 text-[10.5px]">
-        <span className="flex-1 font-mono text-fg-muted">{variant.label}</span>
-        {!variant.generating && (
+        <span className="flex-1 truncate font-mono text-fg-muted">
+          {variant.filename ?? variant.assetId ?? "pending"}
+        </span>
+        {!variant.generating && variant.signedUrl && (
           <>
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onSelect();
+                onPlace();
               }}
               className="inline-flex h-[18px] items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-1.5 text-[10px] hover:bg-panel-3"
             >
@@ -346,6 +455,18 @@ function BrollVariant({
               <RefreshCw className="size-3" />
             </button>
           </>
+        )}
+        {!variant.generating && !variant.signedUrl && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onRegenerate();
+            }}
+            className="grid size-5 place-items-center rounded-sm text-fg-muted hover:bg-panel-3 hover:text-fg-default"
+          >
+            <RefreshCw className="size-3" />
+          </button>
         )}
       </div>
     </div>

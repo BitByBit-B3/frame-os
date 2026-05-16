@@ -15,8 +15,8 @@ export function PinnedRefChip({ pin, onRemove, mini }: PinnedRefChipProps) {
     <div className="flex items-center gap-1.5 rounded-sm border border-accent bg-accent-soft p-1 text-[10.5px]">
       {pin.kind === "frame" ? (
         <div
-          style={{ width: thumbWidth, height: thumbHeight }}
-          className="flex shrink-0 items-center justify-center border border-hairline bg-canvas"
+          style={{ width: thumbWidth, height: thumbHeight, background: "#0a0a0c" }}
+          className="flex shrink-0 items-center justify-center border border-hairline"
         >
           <Pin className="size-[9px] text-accent" />
         </div>

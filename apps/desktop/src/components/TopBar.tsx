@@ -78,7 +78,10 @@ export function TopBar({
           <button
             key={tab.id}
             type="button"
-            onClick={() => setWorkspace(tab.id)}
+            onClick={() => {
+              setWorkspace(tab.id);
+              setCurrentView("editor");
+            }}
             className={cn(
               "h-[22px] rounded-sm px-3 text-[11px] font-medium transition-colors",
               workspace === tab.id
@@ -102,13 +105,13 @@ export function TopBar({
             onClick={() => setAiOpen((o) => !o)}
             title="AI Tools (Cmd+Shift+A)"
             className={cn(
-              "inline-flex h-5 items-center gap-1 rounded-sm border border-hairline px-2 text-[10.5px] font-medium transition-colors",
+              "inline-flex h-5 items-center gap-1 rounded-sm border border-hairline px-1.5 text-[10.5px] font-medium transition-colors",
               aiOpen
-                ? "border-accent bg-accent-soft text-accent"
+                ? "bg-accent-soft text-accent"
                 : "bg-panel-2 text-fg-default hover:bg-panel-3 hover:text-fg-strong",
             )}
           >
-            <Sparkles className={cn("size-3", aiOpen ? "text-accent" : "text-accent")} />
+            <Sparkles className="size-3 text-accent" />
             AI Tools
             <ChevronDown className="size-2.5" />
           </button>

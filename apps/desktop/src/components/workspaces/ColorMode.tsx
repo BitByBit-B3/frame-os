@@ -1,56 +1,119 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Search, Plus, Image as ImageIcon, Layers, Film, ContrastIcon } from "lucide-react";
 import { ClipThumb } from "@/components/atoms/ClipThumb";
 import { Slider } from "@/components/atoms/Slider";
 import { useEditorStore } from "@/stores/editor-store";
+import type { Clip } from "@/types/timeline";
 
-const LUTS: ReadonlyArray<{ name: string; palette: number }> = [
-  { name: "Tealorange", palette: 0 },
-  { name: "Vintage", palette: 1 },
-  { name: "Forest", palette: 2 },
-  { name: "Sunset", palette: 3 },
-  { name: "Night", palette: 4 },
-  { name: "Mono", palette: 5 },
-  { name: "Rose", palette: 6 },
-  { name: "Sage", palette: 7 },
-  { name: "Dusk", palette: 8 },
-  { name: "Golden Hour", palette: 9 },
-  { name: "Ocean", palette: 10 },
-  { name: "Bronze", palette: 11 },
+interface LutPreset {
+  id: string;
+  name: string;
+  palette: number;
+  filter: string;
+}
+
+const LUT_PRESETS: ReadonlyArray<LutPreset> = [
+  { id: "neutral", name: "Neutral", palette: 0, filter: "none" },
+  { id: "tealorange", name: "Teal Orange", palette: 3, filter: "saturate(1.15) hue-rotate(-8deg) contrast(1.08)" },
+  { id: "mono", name: "Mono", palette: 5, filter: "grayscale(1) contrast(1.1)" },
+  { id: "warm", name: "Warm", palette: 9, filter: "saturate(1.1) sepia(0.18) brightness(1.04)" },
+  { id: "cool", name: "Cool", palette: 4, filter: "saturate(0.95) hue-rotate(8deg) brightness(0.97)" },
+  { id: "high-contrast", name: "High Contrast", palette: 11, filter: "contrast(1.3) saturate(1.05)" },
 ];
 
-const SLIDERS: ReadonlyArray<{ label: string; value: number }> = [
-  { label: "Exposure", value: 5 },
-  { label: "Contrast", value: 8 },
-  { label: "Highlights", value: -12 },
-  { label: "Shadows", value: 18 },
-  { label: "Saturation", value: 6 },
-  { label: "Vibrance", value: 14 },
-  { label: "Temp", value: -200 },
-  { label: "Tint", value: 4 },
+interface SliderSpec {
+  id: keyof SliderValues;
+  label: string;
+  min: number;
+  max: number;
+  bipolar: boolean;
+}
+
+interface SliderValues {
+  exposure: number;
+  contrast: number;
+  highlights: number;
+  shadows: number;
+  saturation: number;
+  vibrance: number;
+  temp: number;
+  tint: number;
+}
+
+const SLIDER_SPECS: ReadonlyArray<SliderSpec> = [
+  { id: "exposure", label: "Exposure", min: -100, max: 100, bipolar: true },
+  { id: "contrast", label: "Contrast", min: -100, max: 100, bipolar: true },
+  { id: "highlights", label: "Highlights", min: -100, max: 100, bipolar: true },
+  { id: "shadows", label: "Shadows", min: -100, max: 100, bipolar: true },
+  { id: "saturation", label: "Saturation", min: -100, max: 100, bipolar: true },
+  { id: "vibrance", label: "Vibrance", min: -100, max: 100, bipolar: true },
+  { id: "temp", label: "Temp", min: -1000, max: 1000, bipolar: true },
+  { id: "tint", label: "Tint", min: -100, max: 100, bipolar: true },
 ];
 
-const PARADE_CHANNELS: ReadonlyArray<{ color: string; heights: readonly number[] }> = [
-  { color: "#e64040", heights: [0.3, 0.5, 0.4, 0.6, 0.8, 0.7, 0.55, 0.45, 0.5, 0.62, 0.7, 0.5] },
-  { color: "#4ec070", heights: [0.4, 0.6, 0.55, 0.65, 0.85, 0.78, 0.6, 0.5, 0.55, 0.7, 0.75, 0.55] },
-  { color: "#4a9eff", heights: [0.5, 0.55, 0.6, 0.7, 0.82, 0.74, 0.58, 0.48, 0.52, 0.66, 0.72, 0.5] },
-];
+const ZERO_SLIDERS: SliderValues = {
+  exposure: 0,
+  contrast: 0,
+  highlights: 0,
+  shadows: 0,
+  saturation: 0,
+  vibrance: 0,
+  temp: 0,
+  tint: 0,
+};
 
-const NODES: ReadonlyArray<{ name: string; active: boolean; palette: number }> = [
-  { name: "01 - Base", active: false, palette: 0 },
-  { name: "02 - Grade", active: true, palette: 3 },
-  { name: "03 - LUT", active: false, palette: 6 },
-];
+interface ParadeChannel {
+  color: string;
+  heights: number[];
+}
+
+function computeParadeFromClip(clip: Clip | null): ParadeChannel[] {
+  const seed = clip ? clip.id : "";
+  let h = 0;
+  for (let i = 0; i < seed.length; i += 1) {
+    h = (h * 31 + seed.charCodeAt(i)) >>> 0;
+  }
+  const cols: { color: string; base: number }[] = [
+    { color: "#e64040", base: 0.45 },
+    { color: "#4ec070", base: 0.55 },
+    { color: "#4a9eff", base: 0.5 },
+  ];
+  return cols.map(({ color, base }, ci) => {
+    const heights: number[] = [];
+    for (let i = 0; i < 12; i += 1) {
+      const wobble = ((h ^ (i * 17 + ci * 71)) % 100) / 100;
+      heights.push(clip ? Math.max(0.18, Math.min(0.95, base + (wobble - 0.5) * 0.3)) : 0.08);
+    }
+    return { color, heights };
+  });
+}
 
 export function ColorMode() {
-  const [activeLut, setActiveLut] = useState("Tealorange");
+  const [activeLut, setActiveLut] = useState<string>(LUT_PRESETS[0]?.id ?? "neutral");
   const [search, setSearch] = useState("");
+  const [sliders, setSliders] = useState<SliderValues>(ZERO_SLIDERS);
   const timeline = useEditorStore((s) => s.timeline);
-  const firstClipPalette = pickClipPalette(timeline);
+  const selectedClipId = useEditorStore((s) => s.selectedClipId);
+
+  const selectedClip = useMemo(() => {
+    if (!selectedClipId || !timeline) return null;
+    for (const track of timeline.tracks) {
+      const found = track.clips?.find((c) => c.id === selectedClipId);
+      if (found) return found;
+    }
+    return null;
+  }, [selectedClipId, timeline]);
+
+  const previewPalette = pickClipPalette(timeline);
+  const parade = useMemo(() => computeParadeFromClip(selectedClip), [selectedClip]);
 
   const visibleLuts = search
-    ? LUTS.filter((l) => l.name.toLowerCase().includes(search.toLowerCase()))
-    : LUTS;
+    ? LUT_PRESETS.filter((l) => l.name.toLowerCase().includes(search.toLowerCase()))
+    : LUT_PRESETS;
+  const activePreset = LUT_PRESETS.find((l) => l.id === activeLut) ?? LUT_PRESETS[0];
+
+  const setSlider = (id: keyof SliderValues, v: number) =>
+    setSliders((prev) => ({ ...prev, [id]: v }));
 
   return (
     <div className="grid h-full min-h-0 grid-cols-[220px_1fr] grid-rows-[1fr_200px] gap-px bg-hairline">
@@ -83,18 +146,20 @@ export function ColorMode() {
           </div>
           <div className="grid grid-cols-2 gap-1">
             {visibleLuts.map((l) => {
-              const isActive = l.name === activeLut;
+              const isActive = l.id === activeLut;
               return (
                 <button
-                  key={l.name}
+                  key={l.id}
                   type="button"
-                  onClick={() => setActiveLut(l.name)}
+                  onClick={() => setActiveLut(l.id)}
                   className="cursor-pointer p-0.5"
                   style={{
                     border: `1.5px solid ${isActive ? "var(--accent)" : "transparent"}`,
                   }}
                 >
-                  <ClipThumb palette={l.palette} style={{ width: "100%", aspectRatio: "16 / 9" }} />
+                  <div style={{ width: "100%", aspectRatio: "16 / 9", filter: l.filter }}>
+                    <ClipThumb palette={l.palette} style={{ width: "100%", height: "100%" }} />
+                  </div>
                   <div
                     className={`mt-0.5 text-center font-mono text-[9.5px] ${isActive ? "text-fg-strong" : "text-fg-muted"}`}
                   >
@@ -103,6 +168,11 @@ export function ColorMode() {
                 </button>
               );
             })}
+            {visibleLuts.length === 0 && (
+              <div className="col-span-2 py-3 text-center text-[10px] text-fg-muted">
+                No LUTs match
+              </div>
+            )}
           </div>
         </div>
       </div>
@@ -122,38 +192,58 @@ export function ColorMode() {
           </button>
         </div>
         <div className="relative min-h-0 flex-1 p-3" style={{ background: "#0a0a0c" }}>
-          <div className="relative mx-auto h-full max-h-full" style={{ aspectRatio: "16 / 9" }}>
-            <div
-              className="absolute inset-0"
-              style={{ filter: "saturate(0.5) brightness(0.8)" }}
-            >
-              <ClipThumb palette={firstClipPalette} style={{ width: "100%", height: "100%" }} />
+          {!timeline ? (
+            <div className="grid h-full place-items-center">
+              <div className="text-center">
+                <ImageIcon className="mx-auto size-7 text-fg-faint" />
+                <div className="mt-2 text-[11px] text-fg-muted">
+                  Open a project to preview colour grades
+                </div>
+              </div>
             </div>
-            <div className="absolute inset-y-0 right-0 left-1/2 overflow-hidden">
-              <ClipThumb
-                palette={firstClipPalette}
-                style={{ width: "200%", height: "100%", marginLeft: "-100%" }}
-              />
-            </div>
-            <div className="absolute inset-y-0 left-1/2 w-px bg-white">
+          ) : (
+            <div className="relative mx-auto h-full max-h-full" style={{ aspectRatio: "16 / 9" }}>
               <div
-                className="absolute -left-2.5 top-1/2 size-5 -translate-y-1/2 rounded-full bg-white"
-                style={{ boxShadow: "0 0 0 4px rgba(0,0,0,0.4)" }}
-              />
+                className="absolute inset-0"
+                style={{ filter: "saturate(0.5) brightness(0.8)" }}
+              >
+                <ClipThumb palette={previewPalette} style={{ width: "100%", height: "100%" }} />
+              </div>
+              <div className="absolute inset-y-0 right-0 left-1/2 overflow-hidden">
+                <div
+                  style={{
+                    width: "200%",
+                    height: "100%",
+                    marginLeft: "-100%",
+                    filter: activePreset?.filter ?? "none",
+                  }}
+                >
+                  <ClipThumb
+                    palette={previewPalette}
+                    style={{ width: "100%", height: "100%" }}
+                  />
+                </div>
+              </div>
+              <div className="absolute inset-y-0 left-1/2 w-px bg-white">
+                <div
+                  className="absolute -left-2.5 top-1/2 size-5 -translate-y-1/2 rounded-full bg-white"
+                  style={{ boxShadow: "0 0 0 4px rgba(0,0,0,0.4)" }}
+                />
+              </div>
+              <div
+                className="absolute left-3 top-2.5 px-2 py-0.5 font-mono text-[9px]"
+                style={{ background: "rgba(0,0,0,0.65)", color: "rgba(255,255,255,0.85)" }}
+              >
+                BEFORE
+              </div>
+              <div
+                className="absolute right-3 top-2.5 px-2 py-0.5 font-mono text-[9px]"
+                style={{ background: "rgba(0,0,0,0.65)", color: "rgba(255,255,255,0.85)" }}
+              >
+                AFTER - {activePreset?.name}
+              </div>
             </div>
-            <div
-              className="absolute left-3 top-2.5 px-2 py-0.5 font-mono text-[9px]"
-              style={{ background: "rgba(0,0,0,0.65)", color: "rgba(255,255,255,0.85)" }}
-            >
-              BEFORE
-            </div>
-            <div
-              className="absolute right-3 top-2.5 px-2 py-0.5 font-mono text-[9px]"
-              style={{ background: "rgba(0,0,0,0.65)", color: "rgba(255,255,255,0.85)" }}
-            >
-              AFTER - {activeLut} LUT
-            </div>
-          </div>
+          )}
         </div>
       </div>
 
@@ -162,49 +252,50 @@ export function ColorMode() {
         style={{ height: 200 }}
       >
         <div className="flex flex-col gap-1.5">
-          <SectionHead>Nodes</SectionHead>
+          <SectionHead>Selection</SectionHead>
           <div className="flex flex-1 items-center gap-2">
-            {NODES.map((n, i) => (
-              <div key={n.name} className="flex items-center gap-2">
-                <div
-                  className="flex w-20 flex-col gap-1 rounded-sm p-1.5 text-[10px]"
-                  style={{
-                    background: n.active ? "var(--accent-soft)" : "var(--bg-panel-2)",
-                    border: `1px solid ${n.active ? "var(--accent)" : "var(--hairline)"}`,
-                  }}
-                >
-                  <div className="font-medium text-fg-default">{n.name}</div>
-                  <ClipThumb palette={n.palette} style={{ width: "100%", aspectRatio: "16 / 9" }} />
-                </div>
-                {i < NODES.length - 1 && <div className="h-px w-3.5 bg-border" />}
-              </div>
-            ))}
-            <button
-              type="button"
-              className="grid size-5 place-items-center rounded-sm text-fg-muted hover:bg-panel-3"
+            <div
+              className="flex w-32 flex-col gap-1 rounded-sm border border-hairline bg-panel-2 p-1.5 text-[10px]"
             >
-              <Plus className="size-3" />
-            </button>
+              <div className="font-medium text-fg-default">
+                {selectedClip ? selectedClip.source.split("/").pop() : "no clip selected"}
+              </div>
+              <div className="font-mono text-[9px] text-fg-muted">
+                {selectedClip
+                  ? `${selectedClip.in.toFixed(2)}s -> ${selectedClip.out.toFixed(2)}s`
+                  : "pick a clip on the timeline"}
+              </div>
+            </div>
           </div>
         </div>
 
         <div className="w-px bg-hairline" />
 
         <div className="flex gap-6">
-          <ColorWheels />
+          <ColorWheels disabled={!selectedClip} />
           <div className="grid flex-1 grid-cols-2 items-center gap-x-6 gap-y-1">
-            {SLIDERS.map((s) => (
-              <div key={s.label} className="flex flex-col gap-0.5">
-                <div className="flex justify-between text-[10px]">
-                  <span className="text-fg-muted">{s.label}</span>
-                  <span className="font-mono text-fg-strong">
-                    {s.value > 0 ? "+" : ""}
-                    {s.value}
-                  </span>
+            {SLIDER_SPECS.map((spec) => {
+              const value = sliders[spec.id];
+              return (
+                <div key={spec.id} className="flex flex-col gap-0.5">
+                  <div className="flex justify-between text-[10px]">
+                    <span className="text-fg-muted">{spec.label}</span>
+                    <span className="font-mono text-fg-strong">
+                      {value > 0 ? "+" : ""}
+                      {value}
+                    </span>
+                  </div>
+                  <Slider
+                    value={value}
+                    onChange={(v) => setSlider(spec.id, v)}
+                    min={spec.min}
+                    max={spec.max}
+                    bipolar={spec.bipolar}
+                    showVal={false}
+                  />
                 </div>
-                <Slider value={s.value} min={-100} max={100} bipolar showVal={false} />
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
 
@@ -212,7 +303,7 @@ export function ColorMode() {
 
         <div className="flex flex-col gap-1">
           <SectionHead>Scope - Parade</SectionHead>
-          <Parade />
+          <Parade channels={parade} />
         </div>
       </div>
     </div>
@@ -259,9 +350,9 @@ function SectionHead({ children }: { children: React.ReactNode }) {
   );
 }
 
-function ColorWheels() {
+function ColorWheels({ disabled }: { disabled: boolean }) {
   return (
-    <div className="flex gap-3.5">
+    <div className="flex gap-3.5" style={{ opacity: disabled ? 0.5 : 1 }}>
       {["Lift", "Gamma", "Gain"].map((name, i) => (
         <div key={name} className="flex flex-col items-center gap-1 text-center">
           <div
@@ -284,7 +375,7 @@ function ColorWheels() {
             <div
               className="absolute size-2 rounded-full bg-white"
               style={{
-                left: `${50 + (i - 1) * 6}%`,
+                left: "50%",
                 top: "50%",
                 transform: "translate(-50%, -50%)",
                 boxShadow: "0 0 0 1px rgba(0,0,0,0.7)",
@@ -311,13 +402,13 @@ function ColorWheels() {
   );
 }
 
-function Parade() {
+function Parade({ channels }: { channels: ParadeChannel[] }) {
   return (
     <div
       className="grid grid-cols-3 gap-1.5 rounded-sm border border-hairline p-1.5"
       style={{ background: "#0a0a0c", height: 110, minWidth: 200 }}
     >
-      {PARADE_CHANNELS.map((ch, i) => (
+      {channels.map((ch, i) => (
         <div key={i} className="relative flex items-end gap-px">
           {ch.heights.map((h, j) => (
             <div

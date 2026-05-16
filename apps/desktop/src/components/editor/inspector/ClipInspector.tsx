@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Scissors, Diff, Trash2, Plus, Pin } from "lucide-react";
 import type { Clip } from "@/types/timeline";
 import { useEditorStore } from "@/stores/editor-store";
@@ -37,25 +37,49 @@ interface TransformState {
   volume: number;
 }
 
-const INITIAL_TRANSFORM: TransformState = {
-  x: 0,
-  y: 0,
-  scale: 100,
-  rotation: 0,
-  opacity: 100,
-  rate: 100,
-  volume: 100,
-};
+function transformStateForClip(clip: Clip): TransformState {
+  const scale = Math.round((clip.transform.zoom ?? 1) * 100);
+  return {
+    x: 0,
+    y: 0,
+    scale,
+    rotation: 0,
+    opacity: 100,
+    rate: 100,
+    volume: 100,
+  };
+}
 
 export function ClipInspector({ clip }: ClipInspectorProps) {
   const deleteClip = useEditorStore((s) => s.deleteClip);
-  const [vals, setVals] = useState<TransformState>(INITIAL_TRANSFORM);
-  const set = <K extends keyof TransformState>(key: K, v: number) =>
+  const updateClipTransform = useEditorStore((s) => s.updateClipTransform);
+  const pinRef = useEditorStore((s) => s.pinRef);
+  const [vals, setVals] = useState<TransformState>(() => transformStateForClip(clip));
+
+  useEffect(() => {
+    setVals(transformStateForClip(clip));
+  }, [clip.id, clip.transform.zoom]);
+
+  const set = <K extends keyof TransformState>(key: K, v: number) => {
     setVals((prev) => ({ ...prev, [key]: v }));
+    if (key === "scale") {
+      updateClipTransform(clip.id, { zoom: v / 100 });
+    }
+  };
 
   const duration = Math.max(0, clip.out - clip.in);
   const paletteIndex = Math.abs(clip.id.charCodeAt(0) ?? 0) % 12;
   const clipLabel = clip.source.split("/").pop() ?? clip.source ?? clip.id;
+
+  function handlePinToChat() {
+    pinRef({
+      id: crypto.randomUUID(),
+      kind: "clip",
+      label: clipLabel,
+      range: `${fmtTC(clip.start)} -> ${fmtTC(clip.start + duration)}`,
+      palette: paletteIndex,
+    });
+  }
 
   return (
     <div className="flex flex-col gap-2">
@@ -76,24 +100,25 @@ export function ClipInspector({ clip }: ClipInspectorProps) {
         <div className="absolute inset-y-0 right-[20%] w-0.5 bg-accent" />
         <button
           type="button"
-          className="absolute bottom-1 right-1 flex cursor-pointer items-center gap-1 rounded-xs border border-white/15 bg-black/70 px-2 py-0.5 text-[9.5px] text-white transition-colors hover:bg-accent"
+          onClick={handlePinToChat}
+          className="absolute bottom-1 right-1 flex cursor-pointer items-center gap-1 rounded-sm border border-white/15 bg-black/70 px-2 py-[3px] text-[9.5px] text-white transition-colors hover:bg-accent"
         >
           <Pin className="size-2.5" />
           Pin to chat
         </button>
       </div>
 
-      <div className="flex gap-0.5">
+      <div className="flex gap-[3px]">
         <button
           type="button"
-          className="flex flex-1 items-center justify-center gap-1 rounded-xs border border-hairline bg-panel-2 px-2 py-1 text-[10px] text-fg-default hover:bg-panel-3"
+          className="flex h-[18px] flex-1 items-center justify-center gap-1 rounded-sm border border-hairline bg-panel-2 px-[5px] text-[10px] text-fg-default hover:bg-panel-3 hover:text-fg-strong"
         >
           <Scissors className="size-2.5" />
           Split
         </button>
         <button
           type="button"
-          className="flex flex-1 items-center justify-center gap-1 rounded-xs border border-hairline bg-panel-2 px-2 py-1 text-[10px] text-fg-default hover:bg-panel-3"
+          className="flex h-[18px] flex-1 items-center justify-center gap-1 rounded-sm border border-hairline bg-panel-2 px-[5px] text-[10px] text-fg-default hover:bg-panel-3 hover:text-fg-strong"
         >
           <Diff className="size-2.5" />
           Ripple
@@ -101,7 +126,7 @@ export function ClipInspector({ clip }: ClipInspectorProps) {
         <button
           type="button"
           onClick={() => deleteClip(clip.id)}
-          className="flex flex-1 items-center justify-center gap-1 rounded-xs border border-hairline bg-panel-2 px-2 py-1 text-[10px] text-danger hover:bg-panel-3"
+          className="flex h-[18px] flex-1 items-center justify-center gap-1 rounded-sm border border-danger bg-danger px-[5px] text-[10px] text-white hover:bg-danger/90"
         >
           <Trash2 className="size-2.5" />
           Delete
@@ -196,7 +221,7 @@ export function ClipInspector({ clip }: ClipInspectorProps) {
         </Row>
         <button
           type="button"
-          className="mt-1 rounded-xs px-2 py-1 text-left text-[10px] text-fg-muted hover:bg-panel-2 hover:text-fg-default"
+          className="mt-1 inline-flex h-[18px] items-center rounded-sm px-[5px] text-left text-[10px] text-fg-muted hover:bg-panel-2 hover:text-fg-default"
         >
           Detach audio
         </button>
@@ -208,7 +233,7 @@ export function ClipInspector({ clip }: ClipInspectorProps) {
         </div>
         <button
           type="button"
-          className="mt-1 flex w-full items-center justify-center gap-1 rounded-xs border border-hairline bg-panel-2 px-2 py-1 text-[10px] text-fg-default hover:bg-panel-3"
+          className="mt-1 flex h-[18px] w-full items-center justify-center gap-1 rounded-sm border border-hairline bg-panel-2 px-[5px] text-[10px] text-fg-default hover:bg-panel-3 hover:text-fg-strong"
         >
           <Plus className="size-2.5" />
           Add effect

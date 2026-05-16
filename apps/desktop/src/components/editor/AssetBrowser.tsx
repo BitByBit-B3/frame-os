@@ -9,98 +9,88 @@ import {
   Upload,
   Play,
   Music,
+  Image as ImageIcon,
+  Film,
   type LucideIcon,
 } from "lucide-react";
 import { AssetsPanel } from "./AssetsPanel";
 import { ClipThumb } from "@/components/atoms/ClipThumb";
 import { CLIP_PALETTE } from "@/lib/palette";
-import { useEditorStore } from "@/stores/editor-store";
+import {
+  useEditorStore,
+  type Asset,
+  type GeneratedSource,
+} from "@/stores/editor-store";
 
 export { AssetsPanel };
 
 type BrowserTab = "project" | "generated" | "stock";
 type BrowserView = "icon" | "list";
 
-interface GeneratedAsset {
+interface GeneratedDisplayAsset {
   id: string;
   name: string;
   meta: string;
   duration?: string;
-  source: "veo" | "imagen" | "lyria";
-  palette: number;
+  source: GeneratedSource;
+  paletteIdx: number;
+  signedUrl: string;
 }
 
-const GENERATED_SAMPLES: ReadonlyArray<GeneratedAsset> = [
-  {
-    id: "veo-1",
-    name: "cinematic-desk-01",
-    meta: "veo - 8s",
-    duration: "0:08",
-    source: "veo",
-    palette: 0,
-  },
-  {
-    id: "veo-2",
-    name: "cinematic-desk-02",
-    meta: "veo - 8s",
-    duration: "0:08",
-    source: "veo",
-    palette: 4,
-  },
-  {
-    id: "veo-3",
-    name: "neon-city-night",
-    meta: "veo - 8s",
-    duration: "0:08",
-    source: "veo",
-    palette: 8,
-  },
-  {
-    id: "veo-4",
-    name: "coffee-steam-close",
-    meta: "veo - 8s",
-    duration: "0:08",
-    source: "veo",
-    palette: 11,
-  },
-  {
-    id: "imagen-1",
-    name: "thumb-hook-A",
-    meta: "imagen - 1280x720",
-    source: "imagen",
-    palette: 3,
-  },
-  {
-    id: "imagen-2",
-    name: "thumb-hook-B",
-    meta: "imagen - 1280x720",
-    source: "imagen",
-    palette: 6,
-  },
-  {
-    id: "imagen-3",
-    name: "thumb-hook-C",
-    meta: "imagen - 1280x720",
-    source: "imagen",
-    palette: 9,
-  },
-  {
-    id: "lyria-1",
-    name: "upbeat-corp",
-    meta: "1:30 - 128 bpm",
-    duration: "1:30",
-    source: "lyria",
-    palette: 10,
-  },
-  {
-    id: "lyria-2",
-    name: "uplift-soft",
-    meta: "1:56 - 92 bpm",
-    duration: "1:56",
-    source: "lyria",
-    palette: 7,
-  },
-];
+function formatBytes(bytes: number): string {
+  if (bytes <= 0) return "0 B";
+  const units = ["B", "KB", "MB", "GB"];
+  const idx = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  return `${(bytes / Math.pow(1024, idx)).toFixed(idx === 0 ? 0 : 1)} ${units[idx]}`;
+}
+
+function formatDuration(seconds: number | null): string | undefined {
+  if (seconds == null || seconds <= 0) return undefined;
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${s.toString().padStart(2, "0")}`;
+}
+
+function paletteForId(id: string, salt = 0): number {
+  let hash = salt;
+  for (let i = 0; i < id.length; i += 1) {
+    hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
+  }
+  return hash % CLIP_PALETTE.length;
+}
+
+function inferGeneratedSource(asset: Asset): GeneratedSource | null {
+  if (asset.generatedBy) return asset.generatedBy;
+  if (asset.origin === "upload") return null;
+  if (asset.id.startsWith("gen-img-") || asset.id.startsWith("imagen-")) return "imagen";
+  if (asset.id.startsWith("gen-vid-") || asset.id.startsWith("veo-")) return "veo";
+  if (asset.id.startsWith("gen-mus-") || asset.id.startsWith("lyria-")) return "lyria";
+  if (asset.id.startsWith("gen-")) {
+    if (asset.kind === "image") return "imagen";
+    if (asset.kind === "video") return "veo";
+    if (asset.kind === "audio") return "lyria";
+  }
+  return null;
+}
+
+function toGeneratedDisplay(asset: Asset, source: GeneratedSource, index: number): GeneratedDisplayAsset {
+  const duration = formatDuration(asset.durationSeconds);
+  const meta =
+    source === "imagen"
+      ? `imagen . ${formatBytes(asset.sizeBytes)}`
+      : source === "veo"
+        ? `veo . ${duration ?? formatBytes(asset.sizeBytes)}`
+        : `lyria . ${duration ?? formatBytes(asset.sizeBytes)}`;
+  return {
+    id: asset.id,
+    name: asset.filename.replace(/\.[^.]+$/, ""),
+    meta,
+    duration,
+    source,
+    paletteIdx: paletteForId(asset.id, index),
+    signedUrl: asset.signedUrl,
+  };
+}
 
 export function AssetBrowser() {
   const [tab, setTab] = useState<BrowserTab>("project");
@@ -191,13 +181,54 @@ function ImportGenerateButton() {
 }
 
 function GeneratedTab({ search }: { search: string }) {
+  const assets = useEditorStore((s) => s.assets);
+  const setCurrentView = useEditorStore((s) => s.setCurrentView);
+
+  const generated: GeneratedDisplayAsset[] = [];
+  assets.forEach((asset, i) => {
+    const src = inferGeneratedSource(asset);
+    if (src) generated.push(toGeneratedDisplay(asset, src, i));
+  });
+
   const q = search.trim().toLowerCase();
   const visible = q
-    ? GENERATED_SAMPLES.filter((a) => a.name.toLowerCase().includes(q))
-    : GENERATED_SAMPLES;
+    ? generated.filter((a) => a.name.toLowerCase().includes(q))
+    : generated;
+
   const veo = visible.filter((a) => a.source === "veo");
   const imagen = visible.filter((a) => a.source === "imagen");
   const lyria = visible.filter((a) => a.source === "lyria");
+
+  if (generated.length === 0) {
+    return (
+      <div className="flex flex-col items-center gap-2 px-3.5 py-8 text-center">
+        <Sparkles className="size-7 text-fg-faint" />
+        <div className="text-[11px] text-fg-muted">No generated assets yet</div>
+        <div className="text-[10px] text-fg-subtle">
+          Run B-roll Studio or Thumbnail Studio to populate this tab
+        </div>
+        <div className="mt-1 flex gap-1.5">
+          <button
+            type="button"
+            onClick={() => setCurrentView("broll-studio")}
+            className="inline-flex h-6 items-center gap-1 rounded-sm border border-accent bg-accent-soft px-2 text-[10.5px] text-accent hover:bg-accent hover:text-white"
+          >
+            <Film className="size-2.5" />
+            B-roll Studio
+          </button>
+          <button
+            type="button"
+            onClick={() => setCurrentView("thumbnail-studio")}
+            className="inline-flex h-6 items-center gap-1 rounded-sm border border-hairline bg-panel-2 px-2 text-[10.5px] text-fg-default hover:bg-panel-3"
+          >
+            <ImageIcon className="size-2.5" />
+            Thumbnails
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col py-1.5">
       {veo.length > 0 && (
@@ -239,7 +270,7 @@ function GeneratedTab({ search }: { search: string }) {
   );
 }
 
-function AssetTile({ asset, idx }: { asset: GeneratedAsset; idx: number }) {
+function AssetTile({ asset, idx }: { asset: GeneratedDisplayAsset; idx: number }) {
   const [hover, setHover] = useState(false);
   const [scrub, setScrub] = useState(0);
   return (
@@ -256,11 +287,20 @@ function AssetTile({ asset, idx }: { asset: GeneratedAsset; idx: number }) {
       className="cursor-grab"
     >
       <div className="relative overflow-hidden">
-        <ClipThumb
-          palette={(asset.palette + idx) % CLIP_PALETTE.length}
-          count={4}
-          style={{ width: "100%", aspectRatio: "16 / 9" }}
-        />
+        {asset.source === "imagen" && asset.signedUrl ? (
+          <img
+            src={asset.signedUrl}
+            alt={asset.name}
+            className="h-full w-full"
+            style={{ width: "100%", aspectRatio: "16 / 9", objectFit: "cover" }}
+          />
+        ) : (
+          <ClipThumb
+            palette={(asset.paletteIdx + idx) % CLIP_PALETTE.length}
+            count={4}
+            style={{ width: "100%", aspectRatio: "16 / 9" }}
+          />
+        )}
         {hover && (
           <div
             className="pointer-events-none absolute top-0 bottom-0 w-px"
@@ -301,7 +341,7 @@ function AssetTile({ asset, idx }: { asset: GeneratedAsset; idx: number }) {
   );
 }
 
-function AssetRow({ asset }: { asset: GeneratedAsset }) {
+function AssetRow({ asset }: { asset: GeneratedDisplayAsset }) {
   return (
     <div className="flex items-center gap-1.5 border border-hairline bg-panel-2 p-1 text-[10.5px]">
       <div

@@ -41,15 +41,37 @@ test.describe("Assets panel", () => {
     ).toBeVisible({ timeout: 10_000 });
   });
 
-  test("dropzone copy mentions auto-fire on upload", async ({
+  test("Project / Generated / Stock browser tabs render", async ({
     page,
     request,
   }) => {
     await enterEditor(page, request);
+    for (const tab of ["Project", "Generated", "Stock"]) {
+      await expect(
+        page.getByRole("button", { name: tab, exact: true }).first(),
+      ).toBeVisible();
+    }
+  });
+
+  test("Generated tab renders content area (empty state OR populated)", async ({
+    page,
+    request,
+  }) => {
+    await enterEditor(page, request);
+    await page
+      .getByRole("button", { name: "Generated", exact: true })
+      .first()
+      .click();
+    const populated = page.getByText(/Veo|Imagen|Lyria/).first();
+    const empty = page.getByText(/No generated assets yet/);
+    await expect(populated.or(empty)).toBeVisible({ timeout: 5_000 });
+  });
+
+  test("dropzone copy + filetype hint visible", async ({ page, request }) => {
+    await enterEditor(page, request);
+    await expect(page.getByText("Drop a clip", { exact: true })).toBeVisible();
     await expect(
-      page
-        .getByText(/pipeline auto-fires on upload|drop a video, image, or audio file/i)
-        .first(),
+      page.getByText(/MP4 . MOV . MKV . WebM/i).first(),
     ).toBeVisible();
   });
 

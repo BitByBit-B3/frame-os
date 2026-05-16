@@ -16,7 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Kbd } from "@/components/atoms/Kbd";
-import { useEditorStore } from "@/stores/editor-store";
+import { useEditorStore, type RecentActionIcon } from "@/stores/editor-store";
 
 interface PaletteItem {
   id: string;
@@ -32,24 +32,43 @@ interface PaletteSection {
   items: PaletteItem[];
 }
 
+const RECENT_ICON_MAP: Record<RecentActionIcon, LucideIcon> = {
+  scissors: Scissors,
+  marker: MapPin,
+  sparkles: Sparkles,
+  download: Download,
+  trash: Trash2,
+  undo: Undo2,
+  redo: Redo2,
+  chat: MessageSquare,
+};
+
 export function CommandPalette() {
   const open = useEditorStore((s) => s.commandPaletteOpen);
   const closeCommandPalette = useEditorStore((s) => s.closeCommandPalette);
   const setCurrentView = useEditorStore((s) => s.setCurrentView);
   const setWorkspace = useEditorStore((s) => s.setWorkspace);
+  const deleteClip = useEditorStore((s) => s.deleteClip);
+  const recentActions = useEditorStore((s) => s.recentActions);
+  const pushRecentAction = useEditorStore((s) => s.pushRecentAction);
   const [query, setQuery] = useState("");
   const [activeIdx, setActiveIdx] = useState(0);
 
-  const sections = useMemo<PaletteSection[]>(
-    () => [
-      {
+  const sections = useMemo<PaletteSection[]>(() => {
+    const list: PaletteSection[] = [];
+    if (recentActions.length > 0) {
+      list.push({
         id: "recent",
         label: "Recent",
-        items: [
-          { id: "recent-trim", icon: Scissors, label: "Trim selected clip", shortcut: "T" },
-          { id: "recent-marker", icon: MapPin, label: "Add marker", shortcut: "M" },
-        ],
-      },
+        items: recentActions.map((a) => ({
+          id: `recent-${a.id}`,
+          icon: RECENT_ICON_MAP[a.icon] ?? Sparkles,
+          label: a.label,
+          shortcut: a.shortcut,
+        })),
+      });
+    }
+    list.push(
       {
         id: "suggested",
         label: "Suggested",
@@ -59,12 +78,29 @@ export function CommandPalette() {
             icon: Sparkles,
             label: "Auto-edit with saved goal",
             shortcut: "Cmd+Shift+E",
+            action: () =>
+              pushRecentAction({
+                id: "auto-edit",
+                label: "Auto-edit with saved goal",
+                icon: "sparkles",
+                shortcut: "Cmd+Shift+E",
+              }),
           },
           {
             id: "suggested-export",
             icon: Download,
             label: "Export current timeline",
             shortcut: "Cmd+E",
+            action: () => {
+              setWorkspace("deliver");
+              setCurrentView("editor");
+              pushRecentAction({
+                id: "export",
+                label: "Export current timeline",
+                icon: "download",
+                shortcut: "Cmd+E",
+              });
+            },
           },
         ],
       },
@@ -72,20 +108,103 @@ export function CommandPalette() {
         id: "actions",
         label: "Actions",
         items: [
-          { id: "act-split", icon: Scissors, label: "Split at playhead", shortcut: "Cmd+K" },
-          { id: "act-delete", icon: Trash2, label: "Delete selection", shortcut: "Del" },
-          { id: "act-ripple", icon: Diff, label: "Ripple delete", shortcut: "Shift+Del" },
-          { id: "act-undo", icon: Undo2, label: "Undo", shortcut: "Cmd+Z" },
-          { id: "act-redo", icon: Redo2, label: "Redo", shortcut: "Cmd+Shift+Z" },
+          {
+            id: "act-split",
+            icon: Scissors,
+            label: "Split at playhead",
+            shortcut: "Cmd+K",
+            action: () =>
+              pushRecentAction({
+                id: "split",
+                label: "Split at playhead",
+                icon: "scissors",
+                shortcut: "Cmd+K",
+              }),
+          },
+          {
+            id: "act-delete",
+            icon: Trash2,
+            label: "Delete selection",
+            shortcut: "Del",
+            action: () => {
+              const id = useEditorStore.getState().selectedClipId;
+              if (id) deleteClip(id);
+              pushRecentAction({
+                id: "delete",
+                label: "Delete selection",
+                icon: "trash",
+                shortcut: "Del",
+              });
+            },
+          },
+          {
+            id: "act-ripple",
+            icon: Diff,
+            label: "Ripple delete",
+            shortcut: "Shift+Del",
+            action: () =>
+              pushRecentAction({
+                id: "ripple",
+                label: "Ripple delete",
+                icon: "trash",
+                shortcut: "Shift+Del",
+              }),
+          },
+          {
+            id: "act-undo",
+            icon: Undo2,
+            label: "Undo",
+            shortcut: "Cmd+Z",
+            action: () =>
+              pushRecentAction({
+                id: "undo",
+                label: "Undo",
+                icon: "undo",
+                shortcut: "Cmd+Z",
+              }),
+          },
+          {
+            id: "act-redo",
+            icon: Redo2,
+            label: "Redo",
+            shortcut: "Cmd+Shift+Z",
+            action: () =>
+              pushRecentAction({
+                id: "redo",
+                label: "Redo",
+                icon: "redo",
+                shortcut: "Cmd+Shift+Z",
+              }),
+          },
         ],
       },
       {
         id: "nav",
         label: "Navigation",
         items: [
-          { id: "nav-ch1", icon: MapPin, label: "Jump to chapter 1 - Cold open" },
-          { id: "nav-ch2", icon: MapPin, label: "Jump to chapter 2 - The model" },
-          { id: "nav-chat", icon: MessageSquare, label: "Focus chat", shortcut: "Cmd+/" },
+          {
+            id: "nav-chat",
+            icon: MessageSquare,
+            label: "Focus chat",
+            shortcut: "Cmd+/",
+            action: () =>
+              pushRecentAction({
+                id: "focus-chat",
+                label: "Focus chat",
+                icon: "chat",
+                shortcut: "Cmd+/",
+              }),
+          },
+          {
+            id: "nav-edit",
+            icon: Scissors,
+            label: "Switch to Edit mode",
+            shortcut: "Cmd+1",
+            action: () => {
+              setWorkspace("edit");
+              setCurrentView("editor");
+            },
+          },
           {
             id: "nav-color",
             icon: ImageIcon,
@@ -93,6 +212,36 @@ export function CommandPalette() {
             shortcut: "Cmd+2",
             action: () => {
               setWorkspace("color");
+              setCurrentView("editor");
+            },
+          },
+          {
+            id: "nav-captions",
+            icon: Captions,
+            label: "Switch to Captions mode",
+            shortcut: "Cmd+3",
+            action: () => {
+              setWorkspace("captions");
+              setCurrentView("editor");
+            },
+          },
+          {
+            id: "nav-audio",
+            icon: MessageSquare,
+            label: "Switch to Audio mode",
+            shortcut: "Cmd+4",
+            action: () => {
+              setWorkspace("audio");
+              setCurrentView("editor");
+            },
+          },
+          {
+            id: "nav-deliver",
+            icon: Download,
+            label: "Switch to Deliver mode",
+            shortcut: "Cmd+5",
+            action: () => {
+              setWorkspace("deliver");
               setCurrentView("editor");
             },
           },
@@ -110,25 +259,9 @@ export function CommandPalette() {
           },
         ],
       },
-      {
-        id: "search",
-        label: "Search results",
-        items: [
-          {
-            id: "search-1",
-            icon: Captions,
-            label: '"...about Gemini in chapter 2..."',
-          },
-          {
-            id: "search-2",
-            icon: Film,
-            label: "Clip: intro-take-3",
-          },
-        ],
-      },
-    ],
-    [setCurrentView, setWorkspace],
-  );
+    );
+    return list;
+  }, [recentActions, setCurrentView, setWorkspace, deleteClip, pushRecentAction]);
 
   const flatItems = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -165,11 +298,7 @@ export function CommandPalette() {
         event.preventDefault();
         const target = flatItems[activeIdx];
         if (target?.item) {
-          if (target.item.action) {
-            target.item.action();
-          } else {
-            console.log("palette select", target.item.label);
-          }
+          if (target.item.action) target.item.action();
           closeCommandPalette();
         }
       }
@@ -235,7 +364,6 @@ export function CommandPalette() {
                       onMouseEnter={() => setActiveIdx(idx)}
                       onClick={() => {
                         if (item.action) item.action();
-                        else console.log("palette select", item.label);
                         closeCommandPalette();
                       }}
                       className="flex w-full items-center gap-2.5 px-3.5 py-1.5 text-left text-[12.5px]"

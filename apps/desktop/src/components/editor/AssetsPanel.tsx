@@ -241,15 +241,16 @@ export function AssetsPanel() {
   }
 
   return (
-    <div className="flex h-full flex-col gap-2 p-2">
-      <div className="flex h-7 items-center justify-between border-b border-hairline pb-1.5">
-        <h2 className="text-[10.5px] font-semibold uppercase tracking-wider text-fg-muted">
+    <div className="flex h-full flex-col">
+      <div className="flex h-7 shrink-0 items-center gap-1.5 border-b border-hairline px-2.5">
+        <h2 className="text-[10.5px] font-semibold uppercase tracking-[0.04em] text-fg-muted">
           Assets
         </h2>
+        <div className="flex-1" />
         <button
           type="button"
           onClick={() => void refreshAssets()}
-          className="grid size-5 place-items-center rounded-sm text-fg-muted transition-colors hover:bg-panel-3 hover:text-fg-strong"
+          className="grid size-[22px] place-items-center rounded-sm text-fg-muted transition-colors hover:bg-panel-3 hover:text-fg-strong"
           aria-label="refresh assets"
           title="refresh asset URLs"
         >
@@ -257,26 +258,28 @@ export function AssetsPanel() {
         </button>
       </div>
 
-      <div
-        {...getRootProps()}
-        className={cn(
-          "flex h-24 cursor-pointer flex-col items-center justify-center gap-1.5 border-2 border-dashed bg-panel-2 px-3 text-center transition-colors",
-          isDragActive
-            ? "border-accent text-accent"
-            : "border-border-strong text-fg-muted hover:border-accent hover:text-accent",
-        )}
-      >
-        <input {...getInputProps()} />
-        <Upload className="size-4" />
-        <span className="text-[10.5px]">
-          {isDragActive ? "Drop to add" : "Drop a clip"}
-        </span>
-        <span className="font-mono text-[9.5px] text-fg-subtle">
-          MP4 . MOV . MKV . WebM
-        </span>
+      <div className="px-2 pt-2">
+        <div
+          {...getRootProps()}
+          className={cn(
+            "flex h-[88px] cursor-pointer flex-col items-center justify-center gap-1 border-[1.5px] border-dashed bg-panel-2 px-3 text-center transition-colors",
+            isDragActive
+              ? "border-accent text-accent"
+              : "border-border-strong text-fg-muted hover:border-accent hover:text-accent",
+          )}
+        >
+          <input {...getInputProps()} />
+          <Upload className="size-4" />
+          <span className="text-[10.5px]">
+            {isDragActive ? "Drop to add" : "Drop a clip"}
+          </span>
+          <span className="font-mono text-[9.5px] text-fg-subtle">
+            MP4 · MOV · MKV · WebM
+          </span>
+        </div>
       </div>
 
-      <div className="nle-scroll min-h-0 flex-1 space-y-1">
+      <div className="nle-scroll min-h-0 flex-1 space-y-1 px-2 pt-2">
         {assets.length === 0 ? (
           <p className="px-1.5 py-2 text-[10.5px] text-fg-subtle">
             No assets yet.

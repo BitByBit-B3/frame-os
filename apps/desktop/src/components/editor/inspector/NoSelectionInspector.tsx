@@ -34,24 +34,14 @@ function Row({ label, children }: RowProps) {
   );
 }
 
-const SAMPLE_MARKERS: ReadonlyArray<{
-  id: string;
-  name: string;
-  frame: number;
-  color: "blue" | "green" | "yellow" | "purple";
-}> = [
-  { id: "m1", name: "Hook start", frame: 0, color: "blue" },
-  { id: "m2", name: "Key moment", frame: 32, color: "green" },
-  { id: "m3", name: "B-roll cue", frame: 78, color: "purple" },
-  { id: "m4", name: "Outro", frame: 142, color: "yellow" },
-];
-
 const MARKER_COLOR = {
   blue: "var(--accent)",
   green: "var(--success)",
   yellow: "var(--warning)",
   purple: "var(--gen)",
 } as const;
+
+type MarkerColor = keyof typeof MARKER_COLOR;
 
 export function NoSelectionInspector() {
   const project = useEditorStore((s) => s.project);
@@ -61,23 +51,16 @@ export function NoSelectionInspector() {
   const clipCount =
     timeline?.tracks.reduce((acc, t) => acc + (t.clips?.length ?? 0), 0) ?? 0;
   const trackCount = timeline?.tracks.length ?? 0;
-  const markerCount = timeline?.metadata.markers?.length ?? SAMPLE_MARKERS.length;
+  const markerCount = timeline?.metadata.markers?.length ?? 0;
   const duration = timeline?.duration ?? 0;
   const projectName = project?.name ?? "untitled project";
 
-  const markers =
-    timeline?.metadata.markers && timeline.metadata.markers.length > 0
-      ? timeline.metadata.markers.slice(0, 4).map((m, i) => ({
-          id: `m${i}`,
-          name: m.name,
-          frame: m.frame,
-          color: (m.color === "red" ? "yellow" : m.color ?? "blue") as
-            | "blue"
-            | "green"
-            | "yellow"
-            | "purple",
-        }))
-      : SAMPLE_MARKERS;
+  const markers = (timeline?.metadata.markers ?? []).slice(0, 6).map((m, i) => ({
+    id: `m${i}`,
+    name: m.name,
+    frame: m.frame,
+    color: (m.color === "red" ? "yellow" : (m.color ?? "blue")) as MarkerColor,
+  }));
 
   return (
     <div className="flex flex-col gap-2.5">
@@ -97,9 +80,9 @@ export function NoSelectionInspector() {
 
       <button
         type="button"
-        className="flex w-full items-center justify-center gap-1.5 rounded-sm bg-accent px-3 py-1.5 text-[11px] font-semibold text-accent-fg hover:bg-accent-hover"
+        className="flex h-5 w-full items-center justify-center gap-1 rounded-sm border border-accent bg-accent px-1.5 text-[10.5px] font-medium text-white hover:bg-accent-hover hover:border-accent-hover"
       >
-        <Sparkles className="size-3" />
+        <Sparkles className="size-2.5" />
         Auto-edit
       </button>
 
@@ -120,7 +103,7 @@ export function NoSelectionInspector() {
 
       <Section title="Variants">
         <Row label="Horizontal">
-          <span className="rounded-sm bg-accent-soft px-1.5 py-0.5 text-[9.5px] font-medium uppercase tracking-wide text-accent">
+          <span className="inline-flex h-4 items-center rounded-xs bg-accent-soft px-1.5 font-mono text-[9.5px] font-medium uppercase tracking-[0.02em] text-accent">
             active
           </span>
         </Row>
@@ -133,21 +116,25 @@ export function NoSelectionInspector() {
       </Section>
 
       <Section title="Markers" defaultOpen={false}>
-        {markers.map((m) => (
-          <div
-            key={m.id}
-            className="flex items-center gap-1.5 py-0.5 text-[10.5px]"
-          >
+        {markers.length === 0 ? (
+          <div className="py-1 text-[10.5px] text-fg-muted">No markers in timeline</div>
+        ) : (
+          markers.map((m) => (
             <div
-              className="size-2 rounded-full"
-              style={{ background: MARKER_COLOR[m.color] }}
-            />
-            <span className="flex-1 text-fg-default">{m.name}</span>
-            <span className="font-mono text-[10px] text-fg-muted">
-              {fmtTime(m.frame)}
-            </span>
-          </div>
-        ))}
+              key={m.id}
+              className="flex items-center gap-1.5 py-0.5 text-[10.5px]"
+            >
+              <div
+                className="size-2 rounded-full"
+                style={{ background: MARKER_COLOR[m.color] }}
+              />
+              <span className="flex-1 text-fg-default">{m.name}</span>
+              <span className="font-mono text-[10px] text-fg-muted">
+                {fmtTime(m.frame)}
+              </span>
+            </div>
+          ))
+        )}
       </Section>
     </div>
   );

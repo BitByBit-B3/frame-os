@@ -45,13 +45,13 @@ export function AsstMsg({
             ))}
           </div>
         )}
-        <div className="whitespace-pre-wrap text-[11.5px] leading-snug text-fg-default">
+        <div className="whitespace-pre-wrap text-[11.5px] leading-[1.45] text-fg-default">
           {msg.text}
           {msg.streaming && (
             <span
               aria-hidden
-              className="ml-px inline-block h-[1em] w-[1.5px] translate-y-[2px] bg-accent"
-              style={{ animation: "nle-blink 1s steps(2) infinite" }}
+              className="ml-0.5 inline-block h-[11px] w-[5px] -translate-y-px bg-accent align-baseline"
+              style={{ animation: "nle-blink 0.85s steps(1) infinite" }}
             />
           )}
         </div>

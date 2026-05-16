@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { useEditorStore } from "@/stores/editor-store";
+import { useEditorStore, type PinnedRef } from "@/stores/editor-store";
 import type { CrewStreamEvent, CrewRoleName, CrewPlanStep } from "@/types/crew";
 
 const DEFAULT_BACKEND_URL = "http://localhost:30080";
@@ -198,9 +198,15 @@ async function postJSON<T>(
   return schema.parse(await response.json());
 }
 
-async function uploadAsset(file: File): Promise<AssetSummary> {
+async function uploadAsset(
+  file: File,
+  options: { projectId?: string | null } = {},
+): Promise<AssetSummary> {
   const form = new FormData();
   form.append("file", file);
+  if (options.projectId) {
+    form.append("project_id", options.projectId);
+  }
   const response = await fetch(`${baseUrl}/assets`, {
     method: "POST",
     headers: authHeaders(),
@@ -304,6 +310,7 @@ interface ChatStreamArgs {
   messages: Array<{ role: string; content: string }>;
   timeline?: unknown;
   assetId?: string | null;
+  pinnedRefs?: PinnedRef[];
 }
 
 export async function* streamChat(args: ChatStreamArgs): AsyncIterator<ChatStreamChunk> {
@@ -320,6 +327,7 @@ export async function* streamChat(args: ChatStreamArgs): AsyncIterator<ChatStrea
         messages: args.messages,
         timeline: args.timeline ?? null,
         asset_id: args.assetId ?? null,
+        pinned_refs: args.pinnedRefs ?? [],
       }),
     });
   } catch (err) {
@@ -380,6 +388,7 @@ interface CrewStreamArgs {
   messages: Array<{ role: string; content: string }>;
   timeline?: unknown;
   assetId?: string | null;
+  pinnedRefs?: PinnedRef[];
 }
 
 export async function* streamCrew(
@@ -398,6 +407,7 @@ export async function* streamCrew(
         messages: args.messages,
         timeline: args.timeline ?? null,
         asset_id: args.assetId ?? null,
+        pinned_refs: args.pinnedRefs ?? [],
       }),
     });
   } catch (err) {

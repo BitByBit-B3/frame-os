@@ -5,14 +5,13 @@ import {
   X,
   Film,
   ChevronLeft,
-  CircleCheck,
   Loader2,
   CircleAlert,
 } from "lucide-react";
 import { useDropzone } from "react-dropzone";
 import { Chip } from "@/components/atoms/Chip";
 import { apiClient } from "@/lib/api";
-import { useEditorStore, type Project } from "@/stores/editor-store";
+import { useEditorStore, type Asset, type Project } from "@/stores/editor-store";
 import { cn } from "@/lib/utils";
 
 type WizardStep = "drop" | "goal" | "analyze";
@@ -25,14 +24,6 @@ const GOAL_CHIPS = [
   "Just edit manually",
 ];
 
-const INSIGHTS: ReadonlyArray<{ label: string; delayMs: number }> = [
-  { label: "Found spoken segments", delayMs: 700 },
-  { label: "Identified chapters", delayMs: 1700 },
-  { label: "Scored retention curve", delayMs: 2700 },
-  { label: "Detecting weak sections", delayMs: 3700 },
-  { label: "Generating draft timeline", delayMs: 4700 },
-];
-
 export function Wizard() {
   const [step, setStep] = useState<WizardStep>("drop");
   const [file, setFile] = useState<File | null>(null);
@@ -42,6 +33,8 @@ export function Wizard() {
   const addProject = useEditorStore((s) => s.addProject);
   const setActiveProject = useEditorStore((s) => s.setActiveProject);
   const setProject = useEditorStore((s) => s.setProject);
+  const addAsset = useEditorStore((s) => s.addAsset);
+  const updateAsset = useEditorStore((s) => s.updateAsset);
 
   const onDrop = useCallback((accepted: File[]) => {
     const first = accepted[0];
@@ -65,8 +58,9 @@ export function Wizard() {
   }, []);
 
   const completeAnalysis = useCallback(async () => {
-    const name = (file?.name ?? "podcast-sample").replace(/\.[^.]+$/, "");
+    const name = (file?.name ?? `untitled-${Date.now()}`).replace(/\.[^.]+$/, "");
     const targetAspect = goal.includes("short") || goal.includes("viral") ? "9:16" : "16:9";
+    let projectId: string | null = null;
     try {
       const created = await apiClient.createProject({ name, targetAspect });
       const project: Project = {
@@ -81,6 +75,7 @@ export function Wizard() {
       addProject(project);
       setActiveProject(project.id);
       setProject(project);
+      projectId = project.id;
     } catch {
       const fallback: Project = {
         id: crypto.randomUUID(),
@@ -94,9 +89,72 @@ export function Wizard() {
       addProject(fallback);
       setActiveProject(fallback.id);
       setProject(fallback);
+      projectId = fallback.id;
+    }
+    if (file) {
+      const tempId = crypto.randomUUID();
+      const placeholder: Asset = {
+        id: tempId,
+        filename: file.name,
+        sizeBytes: file.size,
+        signedUrl: "",
+        geminiFileName: null,
+        durationSeconds: null,
+        contentType: file.type || "video/mp4",
+        kind: "video",
+        status: "uploading",
+        pipeline: {
+          upload: "running",
+          transcript: "idle",
+          frames: "idle",
+          timeline: "idle",
+        },
+      };
+      addAsset(placeholder);
+      apiClient
+        .uploadAsset(file, { projectId })
+        .then((result) => {
+          updateAsset(tempId, {
+            id: result.asset_id,
+            filename: result.filename,
+            sizeBytes: result.size_bytes,
+            signedUrl: result.signed_url,
+            geminiFileName: result.gemini_file_name,
+            durationSeconds: result.duration_seconds,
+            contentType: result.content_type,
+            kind: result.kind,
+            status: "processing",
+            pipeline: {
+              upload: "ok",
+              transcript: "idle",
+              frames: "idle",
+              timeline: "idle",
+            },
+          });
+        })
+        .catch(() => {
+          updateAsset(tempId, {
+            status: "failed",
+            pipeline: {
+              upload: "failed",
+              transcript: "idle",
+              frames: "idle",
+              timeline: "idle",
+            },
+          });
+        });
     }
     setCurrentView("editor");
-  }, [file, goal, addProject, setActiveProject, setProject, setCurrentView]);
+  }, [
+    file,
+    goal,
+    addProject,
+    setActiveProject,
+    setProject,
+    setCurrentView,
+    addAsset,
+    updateAsset,
+  ]);
 
   const goalDescription = freeform.trim().length > 0 ? freeform.trim() : goal;
 
@@ -266,10 +324,14 @@ function WizardGoal({
         <Film className="size-3 text-fg-muted" />
         <span>
           <span className="font-mono text-fg-strong">
-            {file?.name ?? "hero-podcast.mp4"}
+            {file?.name ?? "no file selected"}
           </span>
-          {" · "}
-          <span>{file ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : "45:12 · sample"}</span>
+          {file && (
+            <>
+              {" · "}
+              <span>{`${(file.size / (1024 * 1024)).toFixed(1)} MB`}</span>
+            </>
+          )}
         </span>
       </div>
       <div className="text-[10.5px] text-fg-subtle">
@@ -302,25 +364,14 @@ interface WizardAnalyzeProps {
 
 function WizardAnalyze({ onComplete }: WizardAnalyzeProps) {
   const [progress, setProgress] = useState(0);
-  const [visibleInsights, setVisibleInsights] = useState<number[]>([]);
   const [error, setError] = useState<string | null>(null);
   const completedRef = useRef(false);
 
   useEffect(() => {
-    const timers: number[] = [];
-    INSIGHTS.forEach((insight, index) => {
-      const id = window.setTimeout(() => {
-        setVisibleInsights((prev) => [...prev, index]);
-      }, insight.delayMs);
-      timers.push(id);
-    });
     const interval = window.setInterval(() => {
       setProgress((prev) => Math.min(100, prev + 4));
     }, 200);
-    return () => {
-      timers.forEach((id) => window.clearTimeout(id));
-      window.clearInterval(interval);
-    };
+    return () => window.clearInterval(interval);
   }, []);
 
   useEffect(() => {
@@ -359,25 +410,10 @@ function WizardAnalyze({ onComplete }: WizardAnalyzeProps) {
         <div className="mb-1 text-[9px] font-semibold uppercase tracking-wider text-fg-subtle">
           Live insights
         </div>
-        {INSIGHTS.map((insight, index) => {
-          const shown = visibleInsights.includes(index);
-          return (
-            <div
-              key={insight.label}
-              className={cn(
-                "flex items-center gap-1.5 transition-opacity",
-                shown ? "text-success" : "text-fg-faint",
-              )}
-            >
-              {shown ? (
-                <CircleCheck className="size-2.5" />
-              ) : (
-                <Loader2 className="size-2.5 animate-spin" />
-              )}
-              <span>{insight.label}</span>
-            </div>
-          );
-        })}
+        <div className="flex items-center gap-1.5 text-fg-muted">
+          <Loader2 className="size-2.5 animate-spin" />
+          <span>Analyzing your footage...</span>
+        </div>
       </div>
       {error && (
         <div className="flex items-center gap-1.5 rounded-sm border border-danger/40 bg-[rgba(225,96,96,0.12)] px-3 py-2 text-[11px] text-danger">
