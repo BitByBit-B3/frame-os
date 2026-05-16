@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     qdrant_collection: str = "frameos"
 
     ollama_url: str = "http://ollama-host:11434"
-    ollama_text_model: str = "gemma2:2b"
+    ollama_text_model: str = "llama3.2:3b"
     ollama_embed_model: str = "nomic-embed-text"
     ollama_multimodal_model: str = "moondream"
 
