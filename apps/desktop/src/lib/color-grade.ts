@@ -40,12 +40,20 @@ export function colorToCssFilter(color: ClipColor | undefined | null): string {
   );
   if (contrast !== 1) parts.push(`contrast(${contrast.toFixed(3)})`);
 
+  const balanceSatBoost =
+    (Math.hypot(c.liftBalance.x, c.liftBalance.y) +
+      Math.hypot(c.gammaBalance.x, c.gammaBalance.y) +
+      Math.hypot(c.gainBalance.x, c.gainBalance.y)) *
+    0.15;
   const satBoost = c.saturation / 100;
   const vibBoost = c.vibrance / 200;
-  const saturate = Math.max(0, 1 + satBoost + vibBoost);
+  const saturate = Math.max(0, 1 + satBoost + vibBoost + balanceSatBoost);
   if (saturate !== 1) parts.push(`saturate(${saturate.toFixed(3)})`);
 
-  const hue = c.temp / 50 + c.tint / 4;
+  const balanceHue =
+    (c.liftBalance.x + c.gammaBalance.x + c.gainBalance.x) * 30 +
+    (c.liftBalance.y + c.gammaBalance.y + c.gainBalance.y) * -20;
+  const hue = c.temp / 50 + c.tint / 4 + balanceHue;
   if (hue !== 0) parts.push(`hue-rotate(${hue.toFixed(2)}deg)`);
 
   if (c.temp > 0) {

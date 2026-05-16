@@ -11,7 +11,7 @@ import {
 import { ClipThumb } from "@/components/atoms/ClipThumb";
 import { Slider } from "@/components/atoms/Slider";
 import { useEditorStore } from "@/stores/editor-store";
-import type { Clip, ClipColor, LutName } from "@/types/timeline";
+import type { Clip, ClipColor, ColorBalance, LutName } from "@/types/timeline";
 import { DEFAULT_CLIP_COLOR } from "@/types/timeline";
 import { colorToCssFilter, lutThumbFilter } from "@/lib/color-grade";
 
@@ -58,32 +58,6 @@ const SLIDER_SPECS: ReadonlyArray<SliderSpec> = [
   { id: "temp", label: "Temp", min: -1000, max: 1000, bipolar: true },
   { id: "tint", label: "Tint", min: -100, max: 100, bipolar: true },
 ];
-
-interface ParadeChannel {
-  color: string;
-  heights: number[];
-}
-
-function computeParadeFromClip(clip: Clip | null): ParadeChannel[] {
-  const seed = clip ? clip.id : "";
-  let h = 0;
-  for (let i = 0; i < seed.length; i += 1) {
-    h = (h * 31 + seed.charCodeAt(i)) >>> 0;
-  }
-  const cols: { color: string; base: number }[] = [
-    { color: "#e64040", base: 0.45 },
-    { color: "#4ec070", base: 0.55 },
-    { color: "#4a9eff", base: 0.5 },
-  ];
-  return cols.map(({ color, base }, ci) => {
-    const heights: number[] = [];
-    for (let i = 0; i < 12; i += 1) {
-      const wobble = ((h ^ (i * 17 + ci * 71)) % 100) / 100;
-      heights.push(clip ? Math.max(0.18, Math.min(0.95, base + (wobble - 0.5) * 0.3)) : 0.08);
-    }
-    return { color, heights };
-  });
-}
 
 function clipColorOrDefault(clip: Clip | null): ClipColor {
   if (!clip) return { ...DEFAULT_CLIP_COLOR };
@@ -137,7 +111,6 @@ export function ColorMode() {
   const activeLut: LutName = activeColor.lut ?? "neutral";
 
   const previewPalette = pickClipPalette(timeline);
-  const parade = useMemo(() => computeParadeFromClip(previewClip), [previewClip]);
 
   const visibleLuts = search
     ? LUT_PRESETS.filter((l) => l.name.toLowerCase().includes(search.toLowerCase()))
@@ -171,6 +144,18 @@ export function ColorMode() {
     (key: "lift" | "gamma" | "gain", v: number) => {
       const clamped = Math.max(0, Math.min(2, v));
       const patch = { [key]: clamped } as Partial<ClipColor>;
+      if (selectedClip) {
+        updateClipColor(selectedClip.id, patch);
+      } else {
+        applyColorPatchToAllClips(patch);
+      }
+    },
+    [selectedClip, updateClipColor, applyColorPatchToAllClips],
+  );
+
+  const setWheelBalance = useCallback(
+    (key: "liftBalance" | "gammaBalance" | "gainBalance", balance: ColorBalance) => {
+      const patch = { [key]: balance } as Partial<ClipColor>;
       if (selectedClip) {
         updateClipColor(selectedClip.id, patch);
       } else {
@@ -447,7 +432,11 @@ export function ColorMode() {
             lift={activeColor.lift}
             gamma={activeColor.gamma}
             gain={activeColor.gain}
-            onChange={setWheelValue}
+            liftBalance={activeColor.liftBalance}
+            gammaBalance={activeColor.gammaBalance}
+            gainBalance={activeColor.gainBalance}
+            onValueChange={setWheelValue}
+            onBalanceChange={setWheelBalance}
           />
           <div className="grid flex-1 grid-cols-2 items-center gap-x-6 gap-y-1">
             {SLIDER_SPECS.map((spec) => {
@@ -478,8 +467,8 @@ export function ColorMode() {
         <div className="w-px bg-hairline" />
 
         <div className="flex flex-col gap-1">
-          <SectionHead>Scope - Parade</SectionHead>
-          <Parade channels={parade} />
+          <SectionHead>Scope - RGB Parade</SectionHead>
+          <Parade sourceVideo={beforeVideoRef.current} width={240} height={140} />
         </div>
       </div>
     </div>
@@ -617,112 +606,192 @@ function SectionHead({ children }: { children: React.ReactNode }) {
   );
 }
 
+type WheelKey = "lift" | "gamma" | "gain";
+type WheelBalanceKey = "liftBalance" | "gammaBalance" | "gainBalance";
+
 interface WheelProps {
   name: "Lift" | "Gamma" | "Gain";
-  paramKey: "lift" | "gamma" | "gain";
+  paramKey: WheelKey;
+  balanceKey: WheelBalanceKey;
   value: number;
+  balance: ColorBalance;
   disabled: boolean;
-  onChange: (key: "lift" | "gamma" | "gain", v: number) => void;
+  onValueChange: (key: WheelKey, v: number) => void;
+  onBalanceChange: (key: WheelBalanceKey, b: ColorBalance) => void;
 }
 
-function Wheel({ name, paramKey, value, disabled, onChange }: WheelProps) {
-  const dragValueRef = useRef(value);
+const WHEEL_DIAMETER = 78;
+const WHEEL_RADIUS = WHEEL_DIAMETER / 2 - 5;
+
+function Wheel({
+  name,
+  paramKey,
+  balanceKey,
+  value,
+  balance,
+  disabled,
+  onValueChange,
+  onBalanceChange,
+}: WheelProps) {
+  const wheelRef = useRef<HTMLDivElement | null>(null);
+  const sliderRef = useRef<HTMLDivElement | null>(null);
+  const valueRef = useRef(value);
 
   useEffect(() => {
-    dragValueRef.current = value;
+    valueRef.current = value;
   }, [value]);
 
-  const dragging = useRef(false);
-  const lastPos = useRef<{ x: number; y: number } | null>(null);
+  const wheelDragging = useRef(false);
+  const sliderDragging = useRef(false);
 
-  const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+  const updateBalanceFromPointer = (clientX: number, clientY: number) => {
+    const el = wheelRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = (clientX - cx) / WHEEL_RADIUS;
+    let dy = (clientY - cy) / WHEEL_RADIUS;
+    const len = Math.hypot(dx, dy);
+    if (len > 1) {
+      dx /= len;
+      dy /= len;
+    }
+    onBalanceChange(balanceKey, { x: Number(dx.toFixed(3)), y: Number(dy.toFixed(3)) });
+  };
+
+  const handleWheelPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (disabled) return;
-    dragging.current = true;
-    lastPos.current = { x: e.clientX, y: e.clientY };
+    wheelDragging.current = true;
     e.currentTarget.setPointerCapture(e.pointerId);
+    updateBalanceFromPointer(e.clientX, e.clientY);
     e.preventDefault();
   };
 
-  const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!dragging.current || disabled) return;
-    if (!lastPos.current) {
-      lastPos.current = { x: e.clientX, y: e.clientY };
-      return;
-    }
-    const dx = e.clientX - lastPos.current.x;
-    const dy = e.clientY - lastPos.current.y;
-    lastPos.current = { x: e.clientX, y: e.clientY };
-    const delta = (dx - dy) * 0.005;
-    const next = Math.max(0, Math.min(2, dragValueRef.current + delta));
-    dragValueRef.current = next;
-    onChange(paramKey, next);
+  const handleWheelPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!wheelDragging.current || disabled) return;
+    updateBalanceFromPointer(e.clientX, e.clientY);
   };
 
-  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
-    dragging.current = false;
-    lastPos.current = null;
+  const handleWheelPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    wheelDragging.current = false;
     e.currentTarget.releasePointerCapture(e.pointerId);
   };
 
-  const handleDoubleClick = () => {
+  const handleWheelDoubleClick = () => {
     if (disabled) return;
-    onChange(paramKey, 1);
+    onBalanceChange(balanceKey, { x: 0, y: 0 });
   };
 
-  const offset = (value - 1) * 18;
+  const updateSliderFromPointer = (clientX: number) => {
+    const el = sliderRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const next = Number((ratio * 2).toFixed(3));
+    valueRef.current = next;
+    onValueChange(paramKey, next);
+  };
+
+  const handleSliderPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (disabled) return;
+    sliderDragging.current = true;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    updateSliderFromPointer(e.clientX);
+    e.preventDefault();
+  };
+
+  const handleSliderPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!sliderDragging.current || disabled) return;
+    updateSliderFromPointer(e.clientX);
+  };
+
+  const handleSliderPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    sliderDragging.current = false;
+    e.currentTarget.releasePointerCapture(e.pointerId);
+  };
+
+  const handleSliderDoubleClick = () => {
+    if (disabled) return;
+    onValueChange(paramKey, 1);
+  };
+
+  const puckX = balance.x * WHEEL_RADIUS;
+  const puckY = balance.y * WHEEL_RADIUS;
   const sliderPct = (value / 2) * 100;
 
   return (
     <div className="flex flex-col items-center gap-1 text-center">
       <div
+        ref={wheelRef}
         role="slider"
-        aria-label={`${name} wheel`}
-        aria-valuemin={0}
-        aria-valuemax={2}
-        aria-valuenow={Number(value.toFixed(2))}
-        className="relative size-[70px] rounded-full"
+        aria-label={`${name} balance`}
+        aria-valuemin={-1}
+        aria-valuemax={1}
+        aria-valuenow={Number(balance.x.toFixed(2))}
+        className="relative rounded-full"
         style={{
+          width: WHEEL_DIAMETER,
+          height: WHEEL_DIAMETER,
           background:
             "conic-gradient(from 0deg, #d04040, #e6a040, #d6c640, #4ec070, #40b0b8, #4080d8, #a070d8, #d04040)",
-          boxShadow: "inset 0 0 0 1px rgba(0,0,0,0.6), 0 0 0 1px var(--border)",
-          filter: "saturate(0.6) brightness(0.9)",
+          boxShadow:
+            "inset 0 0 0 1px rgba(0,0,0,0.6), 0 0 0 1px var(--border), inset 0 0 12px rgba(0,0,0,0.4)",
+          filter: "saturate(0.85)",
           cursor: disabled ? "not-allowed" : "grab",
           touchAction: "none",
         }}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerUp}
-        onPointerCancel={handlePointerUp}
-        onDoubleClick={handleDoubleClick}
+        onPointerDown={handleWheelPointerDown}
+        onPointerMove={handleWheelPointerMove}
+        onPointerUp={handleWheelPointerUp}
+        onPointerCancel={handleWheelPointerUp}
+        onDoubleClick={handleWheelDoubleClick}
       >
         <div
           className="absolute rounded-full"
           style={{
-            inset: 6,
+            inset: 5,
             background:
-              "radial-gradient(circle, rgba(60,60,70,0.6), rgba(20,20,25,0.85))",
+              "radial-gradient(circle at 50% 50%, rgba(120,120,135,0.18), rgba(15,15,20,0.92))",
           }}
         />
         <div
-          className="absolute size-2 rounded-full bg-white"
+          className="pointer-events-none absolute size-2 rounded-full bg-white"
           style={{
             left: "50%",
             top: "50%",
-            transform: `translate(calc(-50% + ${offset}px), calc(-50% + ${-offset}px))`,
-            boxShadow: "0 0 0 1px rgba(0,0,0,0.7)",
+            transform: `translate(calc(-50% + ${puckX}px), calc(-50% + ${puckY}px))`,
+            boxShadow: "0 0 0 1px rgba(0,0,0,0.85), 0 0 4px rgba(255,255,255,0.5)",
           }}
         />
       </div>
       <div
-        className="relative h-1.5 w-[70px] rounded-full border border-hairline"
-        style={{ background: "linear-gradient(to right, #000, #fff)" }}
+        ref={sliderRef}
+        role="slider"
+        aria-label={`${name} master`}
+        aria-valuemin={0}
+        aria-valuemax={2}
+        aria-valuenow={Number(value.toFixed(2))}
+        className="relative w-[78px] rounded-full border border-hairline"
+        style={{
+          height: 8,
+          background: "linear-gradient(to right, #0a0a0a, #f0f0f0)",
+          cursor: disabled ? "not-allowed" : "ew-resize",
+          touchAction: "none",
+        }}
+        onPointerDown={handleSliderPointerDown}
+        onPointerMove={handleSliderPointerMove}
+        onPointerUp={handleSliderPointerUp}
+        onPointerCancel={handleSliderPointerUp}
+        onDoubleClick={handleSliderDoubleClick}
       >
         <div
-          className="absolute -top-0.5 -bottom-0.5 w-0.5 bg-fg-strong"
+          className="pointer-events-none absolute -top-0.5 -bottom-0.5 w-1 rounded-sm bg-fg-strong"
           style={{
             left: `${Math.max(0, Math.min(100, sliderPct))}%`,
             transform: "translateX(-50%)",
-            boxShadow: "0 0 2px rgba(0,0,0,0.5)",
+            boxShadow: "0 0 4px rgba(0,0,0,0.7)",
           }}
         />
       </div>
@@ -733,45 +802,220 @@ function Wheel({ name, paramKey, value, disabled, onChange }: WheelProps) {
   );
 }
 
+interface ColorWheelsProps {
+  disabled: boolean;
+  lift: number;
+  gamma: number;
+  gain: number;
+  liftBalance: ColorBalance;
+  gammaBalance: ColorBalance;
+  gainBalance: ColorBalance;
+  onValueChange: (key: WheelKey, v: number) => void;
+  onBalanceChange: (key: WheelBalanceKey, b: ColorBalance) => void;
+}
+
 function ColorWheels({
   disabled,
   lift,
   gamma,
   gain,
-  onChange,
-}: {
-  disabled: boolean;
-  lift: number;
-  gamma: number;
-  gain: number;
-  onChange: (key: "lift" | "gamma" | "gain", v: number) => void;
-}) {
+  liftBalance,
+  gammaBalance,
+  gainBalance,
+  onValueChange,
+  onBalanceChange,
+}: ColorWheelsProps) {
   return (
     <div className="flex gap-3.5" style={{ opacity: disabled ? 0.5 : 1 }}>
-      <Wheel name="Lift" paramKey="lift" value={lift} disabled={disabled} onChange={onChange} />
-      <Wheel name="Gamma" paramKey="gamma" value={gamma} disabled={disabled} onChange={onChange} />
-      <Wheel name="Gain" paramKey="gain" value={gain} disabled={disabled} onChange={onChange} />
+      <Wheel
+        name="Lift"
+        paramKey="lift"
+        balanceKey="liftBalance"
+        value={lift}
+        balance={liftBalance}
+        disabled={disabled}
+        onValueChange={onValueChange}
+        onBalanceChange={onBalanceChange}
+      />
+      <Wheel
+        name="Gamma"
+        paramKey="gamma"
+        balanceKey="gammaBalance"
+        value={gamma}
+        balance={gammaBalance}
+        disabled={disabled}
+        onValueChange={onValueChange}
+        onBalanceChange={onBalanceChange}
+      />
+      <Wheel
+        name="Gain"
+        paramKey="gain"
+        balanceKey="gainBalance"
+        value={gain}
+        balance={gainBalance}
+        disabled={disabled}
+        onValueChange={onValueChange}
+        onBalanceChange={onBalanceChange}
+      />
     </div>
   );
 }
 
-function Parade({ channels }: { channels: ParadeChannel[] }) {
+interface ParadeProps {
+  sourceVideo: HTMLVideoElement | null;
+  width: number;
+  height: number;
+}
+
+const PARADE_COLUMNS = 96;
+const PARADE_SAMPLE_HEIGHT = 48;
+
+function Parade({ sourceVideo, width, height }: ParadeProps) {
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const sampleCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    const draw = () => {
+      const canvas = canvasRef.current;
+      const ctx = canvas?.getContext("2d");
+      if (!canvas || !ctx) {
+        rafRef.current = requestAnimationFrame(draw);
+        return;
+      }
+
+      const dpr = Math.max(1, window.devicePixelRatio || 1);
+      const pixelW = Math.floor(width * dpr);
+      const pixelH = Math.floor(height * dpr);
+      if (canvas.width !== pixelW || canvas.height !== pixelH) {
+        canvas.width = pixelW;
+        canvas.height = pixelH;
+      }
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+      ctx.fillStyle = "#0a0a0c";
+      ctx.fillRect(0, 0, width, height);
+
+      const reds = new Float32Array(PARADE_COLUMNS);
+      const greens = new Float32Array(PARADE_COLUMNS);
+      const blues = new Float32Array(PARADE_COLUMNS);
+
+      let haveData = false;
+
+      const v = sourceVideo;
+      if (v && v.videoWidth > 0 && v.videoHeight > 0 && v.readyState >= 2) {
+        let sample = sampleCanvasRef.current;
+        if (!sample) {
+          sample = document.createElement("canvas");
+          sample.width = PARADE_COLUMNS;
+          sample.height = PARADE_SAMPLE_HEIGHT;
+          sampleCanvasRef.current = sample;
+        }
+        const sctx = sample.getContext("2d", { willReadFrequently: true });
+        if (sctx) {
+          try {
+            sctx.drawImage(v, 0, 0, PARADE_COLUMNS, PARADE_SAMPLE_HEIGHT);
+            const data = sctx.getImageData(0, 0, PARADE_COLUMNS, PARADE_SAMPLE_HEIGHT).data;
+            for (let x = 0; x < PARADE_COLUMNS; x += 1) {
+              let r = 0;
+              let g = 0;
+              let b = 0;
+              for (let y = 0; y < PARADE_SAMPLE_HEIGHT; y += 1) {
+                const idx = (y * PARADE_COLUMNS + x) * 4;
+                r += data[idx] ?? 0;
+                g += data[idx + 1] ?? 0;
+                b += data[idx + 2] ?? 0;
+              }
+              reds[x] = r / PARADE_SAMPLE_HEIGHT / 255;
+              greens[x] = g / PARADE_SAMPLE_HEIGHT / 255;
+              blues[x] = b / PARADE_SAMPLE_HEIGHT / 255;
+            }
+            haveData = true;
+          } catch {
+            haveData = false;
+          }
+        }
+      }
+
+      const paneW = width / 3;
+      const pad = 4;
+      const drawChannel = (
+        offsetX: number,
+        values: Float32Array,
+        stroke: string,
+        fill: string,
+      ) => {
+        ctx.strokeStyle = "rgba(255,255,255,0.05)";
+        ctx.lineWidth = 1;
+        for (let i = 1; i < 4; i += 1) {
+          const y = pad + ((height - pad * 2) * i) / 4;
+          ctx.beginPath();
+          ctx.moveTo(offsetX + 2, y);
+          ctx.lineTo(offsetX + paneW - 2, y);
+          ctx.stroke();
+        }
+
+        if (!haveData) return;
+
+        ctx.beginPath();
+        for (let x = 0; x < PARADE_COLUMNS; x += 1) {
+          const px = offsetX + 2 + ((paneW - 4) * x) / (PARADE_COLUMNS - 1);
+          const py = height - pad - (height - pad * 2) * (values[x] ?? 0);
+          if (x === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.lineTo(offsetX + paneW - 2, height - pad);
+        ctx.lineTo(offsetX + 2, height - pad);
+        ctx.closePath();
+        ctx.fillStyle = fill;
+        ctx.fill();
+
+        ctx.beginPath();
+        for (let x = 0; x < PARADE_COLUMNS; x += 1) {
+          const px = offsetX + 2 + ((paneW - 4) * x) / (PARADE_COLUMNS - 1);
+          const py = height - pad - (height - pad * 2) * (values[x] ?? 0);
+          if (x === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 1.25;
+        ctx.stroke();
+      };
+
+      drawChannel(0, reds, "rgba(230,80,80,0.95)", "rgba(230,80,80,0.25)");
+      drawChannel(paneW, greens, "rgba(110,210,120,0.95)", "rgba(110,210,120,0.25)");
+      drawChannel(paneW * 2, blues, "rgba(90,160,255,0.95)", "rgba(90,160,255,0.25)");
+
+      ctx.strokeStyle = "rgba(255,255,255,0.1)";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(paneW, 0);
+      ctx.lineTo(paneW, height);
+      ctx.moveTo(paneW * 2, 0);
+      ctx.lineTo(paneW * 2, height);
+      ctx.stroke();
+
+      ctx.restore();
+      rafRef.current = requestAnimationFrame(draw);
+    };
+
+    rafRef.current = requestAnimationFrame(draw);
+    return () => {
+      if (rafRef.current != null) cancelAnimationFrame(rafRef.current);
+    };
+  }, [sourceVideo, width, height]);
+
   return (
-    <div
-      className="grid grid-cols-3 gap-1.5 rounded-sm p-1.5"
-      style={{ background: "#0a0a0c", height: 110, minWidth: 200 }}
-    >
-      {channels.map((ch, i) => (
-        <div key={i} className="relative flex items-end gap-px">
-          {ch.heights.map((h, j) => (
-            <div
-              key={j}
-              className="flex-1"
-              style={{ height: `${h * 100}%`, background: ch.color, opacity: 0.6 }}
-            />
-          ))}
-        </div>
-      ))}
-    </div>
+    <canvas
+      ref={canvasRef}
+      style={{
+        width,
+        height,
+        background: "#0a0a0c",
+        borderRadius: 4,
+        border: "1px solid var(--hairline)",
+      }}
+    />
   );
 }

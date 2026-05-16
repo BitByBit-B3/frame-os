@@ -19,11 +19,19 @@ export type LutName =
   | "cool"
   | "high-contrast";
 
+export interface ColorBalance {
+  x: number;
+  y: number;
+}
+
 export interface ClipColor {
   lut?: LutName;
   lift: number;
   gamma: number;
   gain: number;
+  liftBalance: ColorBalance;
+  gammaBalance: ColorBalance;
+  gainBalance: ColorBalance;
   exposure: number;
   contrast: number;
   highlights: number;
@@ -39,6 +47,9 @@ export const DEFAULT_CLIP_COLOR: ClipColor = {
   lift: 1,
   gamma: 1,
   gain: 1,
+  liftBalance: { x: 0, y: 0 },
+  gammaBalance: { x: 0, y: 0 },
+  gainBalance: { x: 0, y: 0 },
   exposure: 0,
   contrast: 0,
   highlights: 0,
