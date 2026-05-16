@@ -194,6 +194,7 @@ interface EditorStore {
   splitClipAtPlayhead: (clipId: string) => void;
   rippleDeleteClip: (clipId: string) => void;
   addCaption: (caption: Caption) => void;
+  moveCaption: (captionIndex: number, newStart: number, newEnd: number) => void;
   setCaptionStyle: (captionIndex: number, style: Caption["style"]) => void;
   applyStyleToAll: (style: Caption["style"]) => void;
   addImageStill: (still: ImageStill) => void;

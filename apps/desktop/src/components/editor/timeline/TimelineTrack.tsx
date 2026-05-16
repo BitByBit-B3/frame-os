@@ -45,6 +45,7 @@ interface TimelineTrackProps {
   onMoveClip?: (id: string, newStart: number) => void;
   onTrimClip?: (id: string, newIn: number, newOut: number) => void;
   snap?: boolean;
+  snapTargets?: readonly number[];
 }
 
 export function TimelineTrack({
@@ -63,6 +64,7 @@ export function TimelineTrack({
   onMoveClip,
   onTrimClip,
   snap,
+  snapTargets,
 }: TimelineTrackProps) {
   const span = viewport[1] - viewport[0];
   const hidden = useEditorStore((s) => s.trackHidden[trackId] ?? false);
@@ -137,6 +139,7 @@ export function TimelineTrack({
               total={total}
               viewport={viewport}
               snap={snap}
+              snapTargets={snapTargets}
               onMove={
                 draggable && onMoveClip
                   ? (s) => onMoveClip(item.id, s)

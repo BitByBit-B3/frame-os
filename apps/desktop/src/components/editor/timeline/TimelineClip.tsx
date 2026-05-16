@@ -35,6 +35,7 @@ interface TimelineClipProps {
   total?: number;
   viewport?: readonly [number, number];
   snap?: boolean;
+  snapTargets?: readonly number[];
   onMove?: (newStartSec: number) => void;
   clipIn?: number;
   clipOut?: number;
@@ -62,6 +63,7 @@ export function TimelineClip({
   total,
   viewport,
   snap = false,
+  snapTargets,
   onMove,
   clipIn,
   clipOut,

@@ -186,6 +186,45 @@ export function Timeline() {
     return t?.clips ?? [];
   }, [tracks]);
 
+  const snapTargets = useMemo<number[]>(() => {
+    const targets = new Set<number>();
+    targets.add(0);
+    targets.add(playhead);
+    for (const t of tracks) {
+      if (t.clips) {
+        for (const c of t.clips) {
+          targets.add(c.start);
+          targets.add(c.start + Math.max(0, c.out - c.in));
+        }
+      }
+      if (t.captions) {
+        for (const c of t.captions) {
+          targets.add(c.start);
+          targets.add(c.end);
+        }
+      }
+      if (t.broll) {
+        for (const b of t.broll) {
+          targets.add(b.start);
+          targets.add(b.start + b.duration);
+        }
+      }
+      if (t.music) {
+        for (const m of t.music) {
+          targets.add(m.start);
+          targets.add(m.start + (m.duration ?? 30));
+        }
+      }
+      if (t.image_stills) {
+        for (const s of t.image_stills) {
+          targets.add(s.start);
+          targets.add(s.start + s.duration);
+        }
+      }
+    }
+    return Array.from(targets).sort((a, b) => a - b);
+  }, [tracks, playhead]);
+
   const meta = timeline?.metadata;
   const title = project?.name ?? "untitled";
   const showMinimap = workspace !== "color" && workspace !== "deliver";
@@ -271,6 +310,7 @@ export function Timeline() {
             onMoveClip={updateClipStart}
             onTrimClip={trimClip}
             snap={snap}
+            snapTargets={snapTargets}
           />
         ))}
 
