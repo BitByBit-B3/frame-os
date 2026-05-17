@@ -241,7 +241,7 @@ export function ChatPanel() {
             }),
           );
         } else if (event.type === "tool-call") {
-          const log = executeToolCall(event.toolCall);
+          const log = await executeToolCall(event.toolCall);
           setMessages((m) =>
             m.map((msg) => {
               if (msg.id !== assistantId) return msg;
@@ -390,7 +390,7 @@ export function ChatPanel() {
           );
         }
         if (chunk.toolCall) {
-          const log = executeToolCall(chunk.toolCall);
+          const log = await executeToolCall(chunk.toolCall);
           setMessages((m) =>
             m.map((msg) =>
               msg.id === assistantId

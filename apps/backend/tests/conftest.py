@@ -82,6 +82,7 @@ def fake_storage(monkeypatch: pytest.MonkeyPatch) -> FakeStorage:
     import app.api.export as export_api
     import app.api.generate_image as gen_img_api
     import app.api.generate_music as gen_mus_api
+    import app.api.generate_sfx as gen_sfx_api
     import app.api.generate_video as gen_vid_api
     import app.api.index_video as idx_api
     import app.api.transcribe as trans_api
@@ -94,6 +95,7 @@ def fake_storage(monkeypatch: pytest.MonkeyPatch) -> FakeStorage:
     monkeypatch.setattr(export_api, "storage", fake)
     monkeypatch.setattr(gen_img_api, "storage", fake)
     monkeypatch.setattr(gen_mus_api, "storage", fake)
+    monkeypatch.setattr(gen_sfx_api, "storage", fake)
     monkeypatch.setattr(gen_vid_api, "storage", fake)
     monkeypatch.setattr(idx_api, "storage", fake)
     monkeypatch.setattr(trans_api, "storage", fake)
@@ -163,12 +165,14 @@ def fake_qdrant(monkeypatch: pytest.MonkeyPatch) -> FakeQdrant:
     import app.api.search as search_api
     import app.core.project_context as pctx
     import app.core.qdrant as qdrant_mod
+    import app.core.transcripts as transcripts_mod
 
     monkeypatch.setattr(qdrant_mod, "get_qdrant", lambda: fake)
     monkeypatch.setattr(search_api, "get_qdrant", lambda: fake)
     monkeypatch.setattr(idx_api, "get_qdrant", lambda: fake)
     monkeypatch.setattr(analysis_api, "get_qdrant", lambda: fake)
     monkeypatch.setattr(pctx, "get_qdrant", lambda: fake)
+    monkeypatch.setattr(transcripts_mod, "get_qdrant", lambda: fake)
 
     async def _ensure(client: Any, name: str | None = None, vector_size: int = 768) -> None:
         target = name or settings.qdrant_collection
@@ -236,6 +240,7 @@ def fake_provider(monkeypatch: pytest.MonkeyPatch) -> FakeProvider:
         return provider
 
     from app.api import analysis as analysis_api
+    from app.api import auto as auto_api
     from app.api import auto_edit as auto_edit_api
     from app.api import chat as chat_api
     from app.api import crew as crew_api
@@ -247,6 +252,7 @@ def fake_provider(monkeypatch: pytest.MonkeyPatch) -> FakeProvider:
     monkeypatch.setattr(crew_api, "provider_from_header", provider_from_header_override)
     monkeypatch.setattr(analysis_api, "provider_from_header", provider_from_header_override)
     monkeypatch.setattr(auto_edit_api, "provider_from_header", provider_from_header_override)
+    monkeypatch.setattr(auto_api, "provider_from_header", provider_from_header_override)
 
     app.dependency_overrides[llm_factory.provider_from_header] = provider_from_header_override
     yield provider

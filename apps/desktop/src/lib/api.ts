@@ -111,12 +111,14 @@ function normalizeAssetSummary(raw: RawAssetSummary): AssetSummary {
 const TimelineSchema = z.object({
   duration: z.number(),
   tracks: z.array(z.any()),
-  metadata: z.object({
-    gemini_plan_id: z.string().nullish(),
-    virality_score: z.number().nullish(),
-    target_aspect: z.string(),
-    target_duration: z.number().nullish(),
-  }),
+  metadata: z
+    .object({
+      gemini_plan_id: z.string().nullish(),
+      virality_score: z.number().nullish(),
+      target_aspect: z.string(),
+      target_duration: z.number().nullish(),
+    })
+    .passthrough(),
 });
 
 const AutoEditResponseSchema = z.object({
@@ -135,6 +137,54 @@ const AutoEditResponseSchema = z.object({
 });
 export type AutoEditResponse = z.infer<typeof AutoEditResponseSchema>;
 
+const TimelineMarkerSchema = z.object({
+  frame: z.number(),
+  name: z.string(),
+  color: z.enum(["blue", "green", "yellow", "purple", "red"]).optional(),
+});
+
+const ChapterSchema = z
+  .object({
+    title: z.string().optional(),
+    start: z.number().optional(),
+    end: z.number().optional(),
+    start_seconds: z.number().optional(),
+    end_seconds: z.number().optional(),
+  })
+  .passthrough();
+export type Chapter = z.infer<typeof ChapterSchema>;
+
+const ViralHookResponseSchema = z.object({
+  timeline: TimelineSchema,
+  start_seconds: z.number(),
+  end_seconds: z.number(),
+  score: z.number(),
+  reason: z.string(),
+  stubbed: z.boolean(),
+});
+export type ViralHookResponse = z.infer<typeof ViralHookResponseSchema>;
+
+const RemoveSilencesResponseSchema = z.object({
+  timeline: TimelineSchema,
+  removed_seconds: z.number(),
+  num_silences: z.number(),
+  stubbed: z.boolean(),
+});
+export type RemoveSilencesResponse = z.infer<typeof RemoveSilencesResponseSchema>;
+
+const AutoReframeResponseSchema = z.object({
+  timeline: TimelineSchema,
+  stubbed: z.boolean(),
+});
+export type AutoReframeResponse = z.infer<typeof AutoReframeResponseSchema>;
+
+const ChaptersResponseSchema = z.object({
+  markers: z.array(TimelineMarkerSchema),
+  chapters: z.array(ChapterSchema),
+  stubbed: z.boolean(),
+});
+export type ChaptersResponse = z.infer<typeof ChaptersResponseSchema>;
+
 const ExportResponseSchema = z.object({
   output_key: z.string(),
   signed_url: z.string(),
@@ -143,6 +193,35 @@ const ExportResponseSchema = z.object({
   caption_count: z.number().optional(),
 });
 export type ExportResponse = z.infer<typeof ExportResponseSchema>;
+
+const CaptionSchema = z.object({
+  text: z.string(),
+  start: z.number(),
+  end: z.number(),
+  style: z.enum(["default", "highlight", "viral", "bg"]).default("default"),
+});
+export type CaptionDTO = z.infer<typeof CaptionSchema>;
+
+export const CAPTION_RESTYLE_STYLES = [
+  "mrbeast",
+  "submagic",
+  "casual",
+  "documentary",
+  "viral",
+  "minimal",
+] as const;
+export type CaptionRestyleStyle = (typeof CAPTION_RESTYLE_STYLES)[number];
+
+const RestyleCaptionsResponseSchema = z.object({
+  captions: z.array(CaptionSchema),
+  stubbed: z.boolean(),
+});
+export type RestyleCaptionsResponse = z.infer<typeof RestyleCaptionsResponseSchema>;
+
+export interface RestyleCaptionsRequest {
+  captions: CaptionDTO[];
+  style: CaptionRestyleStyle;
+}
 
 const IndexResponseSchema = z.object({
   asset_id: z.string(),
@@ -526,6 +605,15 @@ const GenerateMusicResponseSchema = z.object({
 });
 export type GenerateMusicResponse = z.infer<typeof GenerateMusicResponseSchema>;
 
+const GenerateSfxResponseSchema = z.object({
+  asset_id: z.string(),
+  signed_url: z.string(),
+  filename: z.string().optional(),
+  duration_seconds: z.number().nullable().optional(),
+  content_type: z.string().optional(),
+});
+export type GenerateSfxResponse = z.infer<typeof GenerateSfxResponseSchema>;
+
 export interface GenerateImageRequest {
   prompt: string;
   width?: number;
@@ -541,6 +629,12 @@ export interface GenerateVideoRequest {
 }
 
 export interface GenerateMusicRequest {
+  prompt: string;
+  duration_seconds?: number;
+  project_id?: string;
+}
+
+export interface GenerateSfxRequest {
   prompt: string;
   duration_seconds?: number;
   project_id?: string;
@@ -564,6 +658,12 @@ async function generateMusic(
   return postJSON("/generate/music", req, GenerateMusicResponseSchema);
 }
 
+async function generateSfx(
+  req: GenerateSfxRequest,
+): Promise<GenerateSfxResponse> {
+  return postJSON("/generate/sfx", req, GenerateSfxResponseSchema);
+}
+
 export const apiClient = {
   baseUrl,
   health: () => getJSON("/health", HealthSchema),
@@ -581,6 +681,60 @@ export const apiClient = {
     ),
   autoEdit: (assetId: string, goal: string) =>
     postJSON("/auto-edit", { asset_id: assetId, goal }, AutoEditResponseSchema),
+  findViralHook: (
+    assetId: string,
+    options: { projectId?: string | null; windowSeconds?: number } = {},
+  ) =>
+    postJSON(
+      "/auto/viral-hook",
+      {
+        asset_id: assetId,
+        project_id: options.projectId ?? null,
+        window_seconds: options.windowSeconds ?? 60,
+      },
+      ViralHookResponseSchema,
+    ),
+  removeSilences: (
+    assetId: string,
+    timeline: unknown,
+    options: { keepMs?: number; thresholdMs?: number } = {},
+  ) =>
+    postJSON(
+      "/auto/remove-silences",
+      {
+        asset_id: assetId,
+        timeline,
+        keep_ms: options.keepMs ?? 200,
+        threshold_ms: options.thresholdMs ?? 350,
+      },
+      RemoveSilencesResponseSchema,
+    ),
+  autoReframe: (
+    assetId: string,
+    timeline: unknown,
+    options: { targetAspect?: string } = {},
+  ) =>
+    postJSON(
+      "/auto/reframe",
+      {
+        asset_id: assetId,
+        timeline,
+        target_aspect: options.targetAspect ?? "9:16",
+      },
+      AutoReframeResponseSchema,
+    ),
+  generateChapters: (
+    assetId: string,
+    options: { projectId?: string | null } = {},
+  ) =>
+    postJSON(
+      "/auto/chapters",
+      {
+        asset_id: assetId,
+        project_id: options.projectId ?? null,
+      },
+      ChaptersResponseSchema,
+    ),
   getAsset: async (assetId: string): Promise<AssetSummary | null> => {
     const response = await fetch(`${baseUrl}/assets/${encodeURIComponent(assetId)}`, {
       headers: authHeaders(),
@@ -645,4 +799,7 @@ export const apiClient = {
   generateImage,
   generateVideo,
   generateMusic,
+  generateSfx,
+  restyleCaptions: (req: RestyleCaptionsRequest) =>
+    postJSON("/captions/restyle", req, RestyleCaptionsResponseSchema),
 };

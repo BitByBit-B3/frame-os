@@ -9,12 +9,15 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import (
     analysis,
     assets,
+    auto,
     auto_edit,
+    captions,
     chat,
     crew,
     export,
     generate_image,
     generate_music,
+    generate_sfx,
     generate_video,
     health,
     index_video,
@@ -118,7 +121,9 @@ app.include_router(providers.router)
 app.include_router(projects.router)
 app.include_router(assets.router)
 app.include_router(analysis.router)
+app.include_router(auto.router)
 app.include_router(auto_edit.router)
+app.include_router(captions.router)
 app.include_router(chat.router)
 app.include_router(crew.router)
 app.include_router(export.router)
@@ -128,6 +133,7 @@ app.include_router(search.router)
 app.include_router(generate_image.router)
 app.include_router(generate_video.router)
 app.include_router(generate_music.router)
+app.include_router(generate_sfx.router)
 
 
 @app.get("/")

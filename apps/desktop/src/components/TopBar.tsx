@@ -8,9 +8,47 @@ import {
   X,
 } from "lucide-react";
 import { Kbd } from "@/components/atoms/Kbd";
-import { useEditorStore, type WorkspaceMode } from "@/stores/editor-store";
+import {
+  useEditorStore,
+  type AutoTool,
+  type WorkspaceMode,
+} from "@/stores/editor-store";
 import { AIToolsPanel, type AITool } from "@/components/editor/AIToolsPanel";
+import {
+  GenerateModal,
+  type GenerateKind,
+} from "@/components/editor/GenerateModal";
+import {
+  CaptionsToolsModal,
+  type CaptionsToolKind,
+} from "@/components/editor/CaptionsToolsModal";
+import { apiClient } from "@/lib/api";
+import type { Timeline, TimelineMarker } from "@/types/timeline";
 import { cn } from "@/lib/utils";
+
+const AUTO_TOOL_IDS: ReadonlySet<string> = new Set([
+  "find-hook",
+  "remove-sil",
+  "auto-reframe",
+  "chapter",
+]);
+
+function isAutoTool(id: string): id is AutoTool {
+  return AUTO_TOOL_IDS.has(id);
+}
+
+const GEN_TOOL_MAP: Record<string, GenerateKind> = {
+  "gen-broll": "broll",
+  "gen-thumb": "thumbnail",
+  "gen-music": "music",
+  "gen-sfx": "sfx",
+};
+
+const CAPTIONS_TOOL_MAP: Record<string, CaptionsToolKind> = {
+  "restyle-cap": "restyle",
+  "cut-by-text": "cut",
+  "export-srt": "export",
+};
 
 const WORKSPACES: ReadonlyArray<{ id: WorkspaceMode; label: string }> = [
   { id: "edit", label: "Edit" },
@@ -42,10 +80,84 @@ export function TopBar({
   const setWorkspace = useEditorStore((s) => s.setWorkspace);
   const project = useEditorStore((s) => s.project);
   const toggleCommandPalette = useEditorStore((s) => s.toggleCommandPalette);
+  const autoBusy = useEditorStore((s) => s.autoBusy);
+  const setAutoBusy = useEditorStore((s) => s.setAutoBusy);
+  const setTimeline = useEditorStore((s) => s.setTimeline);
+  const setTimelineFromServer = useEditorStore((s) => s.setTimelineFromServer);
+  const setMarkers = useEditorStore((s) => s.setMarkers);
   const [aiOpen, setAiOpen] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [statusKind, setStatusKind] = useState<"info" | "error">("info");
+  const [generateKind, setGenerateKind] = useState<GenerateKind | null>(null);
+  const [captionsKind, setCaptionsKind] = useState<CaptionsToolKind | null>(null);
 
-  function pickTool(_tool: AITool) {
+  function flash(message: string, kind: "info" | "error" = "info") {
+    setStatusMsg(message);
+    setStatusKind(kind);
+    window.setTimeout(() => {
+      setStatusMsg((prev) => (prev === message ? null : prev));
+    }, 4000);
+  }
+
+  async function pickTool(tool: AITool) {
     setAiOpen(false);
+    if (tool.id in GEN_TOOL_MAP) {
+      setGenerateKind(GEN_TOOL_MAP[tool.id]!);
+      return;
+    }
+    if (tool.id in CAPTIONS_TOOL_MAP) {
+      setCaptionsKind(CAPTIONS_TOOL_MAP[tool.id]!);
+      return;
+    }
+    if (!isAutoTool(tool.id)) return;
+    if (autoBusy) return;
+
+    const state = useEditorStore.getState();
+    const assetId = state.activeAssetId;
+    const timeline = state.timeline;
+    const projectId = state.activeProjectId;
+    const targetAspect = state.project?.targetAspect ?? "9:16";
+
+    const needsTimeline =
+      tool.id === "remove-sil" || tool.id === "auto-reframe";
+    if (!assetId || (needsTimeline && !timeline)) {
+      flash("Need an active asset / timeline first", "error");
+      return;
+    }
+
+    setAutoBusy(tool.id);
+    try {
+      if (tool.id === "find-hook") {
+        const response = await apiClient.findViralHook(assetId, {
+          projectId,
+        });
+        setTimelineFromServer(response.timeline as unknown as Timeline);
+        flash(`Hook: ${response.reason} (${response.score.toFixed(0)})`);
+      } else if (tool.id === "remove-sil") {
+        const response = await apiClient.removeSilences(assetId, timeline);
+        setTimeline(response.timeline as unknown as Timeline);
+        flash(
+          `Removed ${response.num_silences} silences (-${response.removed_seconds.toFixed(1)}s)`,
+        );
+      } else if (tool.id === "auto-reframe") {
+        const response = await apiClient.autoReframe(assetId, timeline, {
+          targetAspect,
+        });
+        setTimeline(response.timeline as unknown as Timeline);
+        flash(`Reframed to ${targetAspect}`);
+      } else if (tool.id === "chapter") {
+        const response = await apiClient.generateChapters(assetId, {
+          projectId,
+        });
+        const markers = response.markers as TimelineMarker[];
+        setMarkers(markers);
+        flash(`Generated ${markers.length} chapters`);
+      }
+    } catch (err) {
+      flash(err instanceof Error ? err.message : String(err), "error");
+    } finally {
+      setAutoBusy(null);
+    }
   }
 
   return (
@@ -101,6 +213,18 @@ export function TopBar({
       </div>
 
       <div className="ml-auto flex min-w-[200px] items-center justify-end gap-1.5">
+        {statusMsg && (
+          <span
+            className={cn(
+              "inline-flex h-[22px] max-w-[280px] items-center gap-1.5 truncate rounded-sm px-2 text-[10.5px]",
+              statusKind === "error"
+                ? "bg-[rgba(225,96,96,0.10)] text-danger"
+                : "bg-panel-2 text-fg-default",
+            )}
+          >
+            {statusMsg}
+          </span>
+        )}
         <span className="inline-flex h-[22px] items-center gap-1.5 px-2 font-mono text-[10.5px] text-fg-muted">
           <span className="size-[5px] rounded-full bg-success" />
           {savedLabel}
@@ -117,7 +241,11 @@ export function TopBar({
                 : "bg-panel-2 text-fg-default hover:bg-panel-3 hover:text-fg-strong",
             )}
           >
-            <Sparkles className="size-3 text-accent" />
+            {autoBusy ? (
+              <Loader2 className="size-3 animate-spin text-accent" />
+            ) : (
+              <Sparkles className="size-3 text-accent" />
+            )}
             AI Tools
             <ChevronDown className="size-2.5" />
           </button>
@@ -139,7 +267,12 @@ export function TopBar({
                   <X className="size-3" />
                 </button>
               </div>
-              <AIToolsPanel onPick={pickTool} />
+              <AIToolsPanel
+                onPick={(tool) => {
+                  void pickTool(tool);
+                }}
+                busyId={autoBusy ?? undefined}
+              />
             </div>
           )}
         </div>
@@ -169,6 +302,18 @@ export function TopBar({
           {isExporting ? "Rendering" : "Export"}
         </button>
       </div>
+      <GenerateModal
+        open={generateKind != null}
+        kind={generateKind}
+        onClose={() => setGenerateKind(null)}
+        onFlash={flash}
+      />
+      <CaptionsToolsModal
+        open={captionsKind != null}
+        kind={captionsKind}
+        onClose={() => setCaptionsKind(null)}
+        onFlash={flash}
+      />
     </header>
   );
 }

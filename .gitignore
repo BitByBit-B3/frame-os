@@ -28,6 +28,13 @@ apps/desktop/dist/
 apps/*/out/
 *.log
 
+# Secrets
+.env
+.env.local
+.env.*.local
+apps/*/.env
+apps/*/.env.local
+
 # OS
 .DS_Store
 

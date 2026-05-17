@@ -7,10 +7,18 @@ import type {
   ImageStill,
   LutName,
   Timeline,
+  TimelineMarker,
   TrackKind,
   TransitionKind,
 } from "@/types/timeline";
 import { DEFAULT_CLIP_COLOR } from "@/types/timeline";
+
+export type AutoTool =
+  | "find-hook"
+  | "remove-sil"
+  | "auto-reframe"
+  | "chapter"
+  | "auto-edit";
 
 export type LLMProvider = "gemini" | "local";
 
@@ -221,6 +229,11 @@ interface EditorStore {
   resetAllClipsColor: () => void;
   applyLutToAllClips: (lut: LutName) => void;
   applyLutToClip: (clipId: string, lut: LutName) => void;
+
+  autoBusy: AutoTool | null;
+  setAutoBusy: (tool: AutoTool | null) => void;
+  setMarkers: (markers: TimelineMarker[]) => void;
+  appendMarkers: (markers: TimelineMarker[]) => void;
 
   renderJobs: RenderJob[];
   addRenderJob: (job: RenderJob) => void;
@@ -1002,6 +1015,35 @@ export const useEditorStore = create<EditorStore>()(
                   color: { ...DEFAULT_CLIP_COLOR, ...(c.color ?? {}), lut },
                 })),
               })),
+            },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
+
+      autoBusy: null,
+      setAutoBusy: (autoBusy) => set({ autoBusy }),
+      setMarkers: (markers) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          return {
+            timeline: {
+              ...s.timeline,
+              metadata: { ...s.timeline.metadata, markers },
+            },
+            history: { past: pushPast(s.history.past, s.timeline), future: [] },
+          };
+        }),
+      appendMarkers: (markers) =>
+        set((s) => {
+          if (!s.timeline) return s;
+          const existing = s.timeline.metadata.markers ?? [];
+          return {
+            timeline: {
+              ...s.timeline,
+              metadata: {
+                ...s.timeline.metadata,
+                markers: [...existing, ...markers],
+              },
             },
             history: { past: pushPast(s.history.past, s.timeline), future: [] },
           };

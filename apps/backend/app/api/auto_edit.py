@@ -9,6 +9,7 @@ from app.core.llm import LLMProvider, provider_from_header
 from app.core.prompts import AUTO_EDIT_PROMPT_TEMPLATE
 from app.core.registry import get_asset
 from app.core.settings import is_real_gemini_key, settings
+from app.core.transcripts import fetch_transcript_segments
 from app.models.analysis import Analysis
 from app.models.timeline import (
     BRollSlot,
@@ -74,9 +75,8 @@ async def auto_edit(
 
 
 async def _fetch_transcript_for_stub(asset_id: str) -> list[tuple[float, float, str]]:
-    from app.api.analysis import _fetch_transcript_segments
     try:
-        return await _fetch_transcript_segments(asset_id)
+        return await fetch_transcript_segments(asset_id)
     except Exception as exc:  # noqa: BLE001
         log.warning(
             "frameos.auto_edit.transcript_fetch_failed",
@@ -212,15 +212,15 @@ def _stub_timeline(
         start=0.0,
     )
 
+    tracks: list[Track] = [Track(kind="video", clips=clips)]
+    if captions:
+        tracks.append(Track(kind="captions", captions=captions))
+    if broll:
+        tracks.append(Track(kind="broll", broll=broll))
+    tracks.append(Track(kind="audio", clips=[dialogue_clip]))
     return Timeline(
         duration=cursor,
-        tracks=[
-            Track(kind="video", clips=clips),
-            Track(kind="captions", captions=captions),
-            Track(kind="broll", broll=broll),
-            Track(kind="audio", clips=[dialogue_clip]),
-            Track(kind="music", music=[music]),
-        ],
+        tracks=tracks,
         metadata=TimelineMetadata(
             target_aspect="16:9",
             target_duration=cursor,

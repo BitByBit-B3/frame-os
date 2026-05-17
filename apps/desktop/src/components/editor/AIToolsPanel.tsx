@@ -15,6 +15,7 @@ import {
   Captions,
   Type,
   Download,
+  Loader2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -67,9 +68,16 @@ const CATEGORIES: ReadonlyArray<AIToolCategory> = [
 interface AIToolsPanelProps {
   onPick: (tool: AITool) => void;
   scope?: "all" | AIToolCategory;
+  busyId?: string;
 }
 
-export function AIToolsPanel({ onPick, scope = "all" }: AIToolsPanelProps) {
+const LIVE_CATEGORIES: ReadonlySet<AIToolCategory> = new Set(["Auto", "Generate", "Captions"]);
+
+function isComingSoon(tool: AITool): boolean {
+  return !LIVE_CATEGORIES.has(tool.cat);
+}
+
+export function AIToolsPanel({ onPick, scope = "all", busyId }: AIToolsPanelProps) {
   const tools =
     scope === "all"
       ? AI_TOOLS
@@ -79,40 +87,69 @@ export function AIToolsPanel({ onPick, scope = "all" }: AIToolsPanelProps) {
     <div className="flex flex-col gap-2">
       {activeCats.map((cat) => (
         <div key={cat}>
-          <div className="pb-1 text-[9px] font-semibold uppercase tracking-wider text-fg-subtle">
-            {cat}
+          <div className="flex items-center gap-1.5 pb-1">
+            <span className="text-[9px] font-semibold uppercase tracking-wider text-fg-subtle">
+              {cat}
+            </span>
+            {!LIVE_CATEGORIES.has(cat) && (
+              <span className="rounded-sm bg-panel-2 px-1 text-[8px] font-medium uppercase tracking-wide text-fg-faint">
+                soon
+              </span>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-[3px]">
             {tools
               .filter((t) => t.cat === cat)
               .map((tool) => {
                 const Icon = tool.icon;
+                const isBusy = busyId === tool.id;
+                const soon = isComingSoon(tool);
+                const isDisabled = (busyId != null && !isBusy) || soon;
                 return (
                   <button
                     key={tool.id}
                     type="button"
                     onClick={() => onPick(tool)}
+                    disabled={isBusy || isDisabled}
+                    title={soon ? "Coming soon — ask the chat to do this" : undefined}
                     className={cn(
-                      "flex cursor-pointer items-center gap-1.5 rounded-sm px-2 py-1.5 text-left transition-colors",
+                      "relative flex cursor-pointer items-center gap-1.5 rounded-sm px-2 py-1.5 text-left transition-colors",
                       tool.accent
                         ? "bg-accent-soft text-accent"
                         : "bg-panel-2 hover:bg-panel-3",
+                      isBusy && "ring-1 ring-accent",
+                      isDisabled && "cursor-not-allowed opacity-50",
+                      soon && "grayscale",
                     )}
                   >
-                    <Icon
-                      className={cn(
-                        "size-3 shrink-0",
-                        tool.accent ? "text-accent" : "text-fg-muted",
-                      )}
-                    />
+                    {isBusy ? (
+                      <Loader2
+                        className={cn(
+                          "size-3 shrink-0 animate-spin",
+                          tool.accent ? "text-accent" : "text-fg-muted",
+                        )}
+                      />
+                    ) : (
+                      <Icon
+                        className={cn(
+                          "size-3 shrink-0",
+                          tool.accent ? "text-accent" : "text-fg-muted",
+                        )}
+                      />
+                    )}
                     <div className="min-w-0 flex-1">
                       <div
                         className={cn(
-                          "text-[10.5px] font-medium",
+                          "flex items-center gap-1 text-[10.5px] font-medium",
                           tool.accent ? "text-accent" : "text-fg-default",
                         )}
                       >
-                        {tool.label}
+                        <span className="truncate">{tool.label}</span>
+                        {soon && (
+                          <span className="rounded-sm bg-panel-3 px-1 text-[8px] font-medium uppercase tracking-wide text-fg-faint">
+                            soon
+                          </span>
+                        )}
                       </div>
                       <div className="truncate text-[9px] text-fg-subtle">
                         {tool.sub}
