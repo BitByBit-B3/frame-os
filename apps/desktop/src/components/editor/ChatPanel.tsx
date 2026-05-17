@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ArrowUp,
   Loader2,
@@ -14,38 +14,23 @@ import {
   X,
 } from "lucide-react";
 import { apiClient } from "@/lib/api";
-import { executeToolCall, type ToolCallLog } from "@/lib/chat-tools";
+import { executeToolCall } from "@/lib/chat-tools";
 import { useEditorStore } from "@/stores/editor-store";
 import type { Timeline } from "@/types/timeline";
-import type { PinnedRef } from "@/stores/editor-store";
+import type {
+  ChatAgentCard,
+  ChatMessage,
+  PinnedRef,
+} from "@/stores/editor-store";
 import type { CrewRoleName } from "@/types/crew";
+import { seedShowcaseChatIfEmpty } from "@/lib/demo-chat-seed";
 import { AIToolsPanel, type AITool } from "./AIToolsPanel";
 import { PinnedRefChip } from "./chat/PinnedRefChip";
 import { TabStrip } from "@/components/atoms/TabStrip";
 import { fmtTC } from "@/lib/time";
 import { cn } from "@/lib/utils";
 
-interface AgentCard {
-  id: string;
-  role: CrewRoleName;
-  label: string;
-  goal: string;
-  thinking: string;
-  summary?: string;
-  toolCalls: ToolCallLog[];
-  done: boolean;
-}
-
-interface ChatMessage {
-  id: string;
-  role: "user" | "assistant";
-  text: string;
-  provider?: string;
-  toolCalls?: ToolCallLog[];
-  agentCards?: AgentCard[];
-  crewSummary?: string;
-  refs?: PinnedRef[];
-}
+type AgentCard = ChatAgentCard;
 
 function findLastCardIndex(cards: AgentCard[], role: CrewRoleName): number {
   for (let i = cards.length - 1; i >= 0; i--) {
@@ -63,7 +48,7 @@ function AgentIcon({ role }: { role: CrewRoleName }) {
 }
 
 export function ChatPanel() {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [transientMessages, setTransientMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [agenticMode, setAgenticMode] = useState(false);
@@ -79,7 +64,31 @@ export function ChatPanel() {
   const clearPinned = useEditorStore((s) => s.clearPinned);
   const playhead = useEditorStore((s) => s.playhead);
   const provider = useEditorStore((s) => s.provider);
+  const activeProjectId = useEditorStore((s) => s.activeProjectId);
+  const persistedMessages = useEditorStore(
+    (s) => s.chatMessagesByProject[s.activeProjectId ?? ""] ?? [],
+  );
+  const messages = activeProjectId ? persistedMessages : transientMessages;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    seedShowcaseChatIfEmpty(activeProjectId);
+  }, [activeProjectId]);
+
+  function setMessages(
+    updater: ChatMessage[] | ((prev: ChatMessage[]) => ChatMessage[]),
+  ): void {
+    if (!activeProjectId) {
+      setTransientMessages((prev) =>
+        typeof updater === "function" ? updater(prev) : updater,
+      );
+      return;
+    }
+    const store = useEditorStore.getState();
+    const current = store.chatMessagesByProject[activeProjectId] ?? [];
+    const next = typeof updater === "function" ? updater(current) : updater;
+    store.setChatMessages(activeProjectId, next);
+  }
 
   function onAttachClick() {
     fileInputRef.current?.click();

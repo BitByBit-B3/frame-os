@@ -12,6 +12,8 @@ import type {
   TransitionKind,
 } from "@/types/timeline";
 import { DEFAULT_CLIP_COLOR } from "@/types/timeline";
+import type { ToolCallLog } from "@/lib/chat-tools";
+import type { CrewRoleName } from "@/types/crew";
 
 export type AutoTool =
   | "find-hook"
@@ -37,6 +39,28 @@ export interface PinnedRef {
   label: string;
   range: string;
   palette?: number;
+}
+
+export interface ChatAgentCard {
+  id: string;
+  role: CrewRoleName;
+  label: string;
+  goal: string;
+  thinking: string;
+  summary?: string;
+  toolCalls: ToolCallLog[];
+  done: boolean;
+}
+
+export interface ChatMessage {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  provider?: string;
+  toolCalls?: ToolCallLog[];
+  agentCards?: ChatAgentCard[];
+  crewSummary?: string;
+  refs?: PinnedRef[];
 }
 
 export interface Project {
@@ -124,6 +148,12 @@ interface EditorStore {
   pinRef: (ref: PinnedRef) => void;
   unpinRef: (id: string) => void;
   clearPinned: () => void;
+
+  chatMessagesByProject: Record<string, ChatMessage[]>;
+  getChatMessages: (projectId: string | null) => ChatMessage[];
+  setChatMessages: (projectId: string, messages: ChatMessage[]) => void;
+  appendChatMessages: (projectId: string, messages: ChatMessage[]) => void;
+  clearChatMessages: (projectId: string) => void;
 
   commandPaletteOpen: boolean;
   openCommandPalette: () => void;
@@ -304,7 +334,7 @@ function recomputeDuration(tl: Timeline): Timeline {
 
 export const useEditorStore = create<EditorStore>()(
   persist(
-    (set) => ({
+    (set, get) => ({
       provider: "local",
       setProvider: (provider) => set({ provider }),
 
@@ -323,6 +353,35 @@ export const useEditorStore = create<EditorStore>()(
       unpinRef: (id) =>
         set((s) => ({ pinnedRefs: s.pinnedRefs.filter((p) => p.id !== id) })),
       clearPinned: () => set({ pinnedRefs: [] }),
+
+      chatMessagesByProject: {},
+      getChatMessages: (projectId) => {
+        if (!projectId) return [];
+        return get().chatMessagesByProject[projectId] ?? [];
+      },
+      setChatMessages: (projectId, messages) =>
+        set((s) => ({
+          chatMessagesByProject: {
+            ...s.chatMessagesByProject,
+            [projectId]: messages,
+          },
+        })),
+      appendChatMessages: (projectId, messages) =>
+        set((s) => ({
+          chatMessagesByProject: {
+            ...s.chatMessagesByProject,
+            [projectId]: [
+              ...(s.chatMessagesByProject[projectId] ?? []),
+              ...messages,
+            ],
+          },
+        })),
+      clearChatMessages: (projectId) =>
+        set((s) => {
+          const next = { ...s.chatMessagesByProject };
+          delete next[projectId];
+          return { chatMessagesByProject: next };
+        }),
 
       commandPaletteOpen: false,
       openCommandPalette: () => set({ commandPaletteOpen: true }),
@@ -1079,6 +1138,7 @@ export const useEditorStore = create<EditorStore>()(
         trackMuted: state.trackMuted,
         trackSoloed: state.trackSoloed,
         trackLocked: state.trackLocked,
+        chatMessagesByProject: state.chatMessagesByProject,
       }),
     },
   ),
