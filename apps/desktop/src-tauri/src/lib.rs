@@ -8,6 +8,7 @@ pub fn run() {
             commands::ping,
             commands::reveal_in_finder,
             commands::open_path,
+            commands::write_file_bytes,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

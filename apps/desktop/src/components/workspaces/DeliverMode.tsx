@@ -10,7 +10,6 @@ import {
   X,
 } from "lucide-react";
 import { save } from "@tauri-apps/plugin-dialog";
-import { writeFile } from "@tauri-apps/plugin-fs";
 import { invoke } from "@tauri-apps/api/core";
 import { apiClient } from "@/lib/api";
 import {
@@ -117,7 +116,7 @@ export function DeliverMode() {
         throw new Error("cancelled");
       }
       updateRenderJob(id, { pct: 90 });
-      await writeFile(target, buf);
+      await invoke("write_file_bytes", { path: target, bytes: Array.from(buf) });
 
       updateRenderJob(id, {
         status: "done",

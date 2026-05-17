@@ -1,4 +1,7 @@
 use serde::Serialize;
+use std::fs;
+use std::io::Write;
+use std::path::PathBuf;
 use std::process::Command;
 
 #[derive(Serialize)]
@@ -49,6 +52,20 @@ pub fn reveal_in_finder(path: String) -> Result<(), String> {
     }
     #[allow(unreachable_code)]
     Err("unsupported platform".into())
+}
+
+#[tauri::command]
+pub fn write_file_bytes(path: String, bytes: Vec<u8>) -> Result<u64, String> {
+    let target = PathBuf::from(&path);
+    if let Some(parent) = target.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent).map_err(|e| format!("create_dir_all: {}", e))?;
+        }
+    }
+    let mut file = fs::File::create(&target).map_err(|e| format!("create: {}", e))?;
+    file.write_all(&bytes).map_err(|e| format!("write: {}", e))?;
+    file.flush().map_err(|e| format!("flush: {}", e))?;
+    Ok(bytes.len() as u64)
 }
 
 #[tauri::command]
