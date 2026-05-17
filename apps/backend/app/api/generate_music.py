@@ -68,6 +68,7 @@ async def generate_music(
         content_type="audio/wav",
         duration_seconds=request.duration_seconds,
         kind="audio",
+        project_id=request.project_id,
     )
     register_asset(record)
 

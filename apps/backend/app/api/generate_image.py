@@ -91,6 +91,7 @@ async def generate_image(
         size_bytes=len(body),
         content_type="image/png",
         kind="image",
+        project_id=request.project_id,
     )
     register_asset(record)
 

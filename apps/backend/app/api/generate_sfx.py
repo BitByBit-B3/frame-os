@@ -71,6 +71,7 @@ async def generate_sfx(
         content_type="audio/wav",
         duration_seconds=duration,
         kind="audio",
+        project_id=request.project_id,
     )
     register_asset(record)
 

@@ -101,6 +101,7 @@ async def generate_video(
         content_type="video/mp4",
         duration_seconds=request.duration_seconds,
         kind="video",
+        project_id=request.project_id,
     )
     register_asset(record)
 

@@ -684,6 +684,21 @@ export const apiClient = {
     ),
   autoEdit: (assetId: string, goal: string) =>
     postJSON("/auto-edit", { asset_id: assetId, goal }, AutoEditResponseSchema),
+  appendAutoEdit: (
+    assetId: string,
+    timeline: unknown,
+    options: { goal?: string; projectId?: string | null } = {},
+  ) =>
+    postJSON(
+      "/auto-edit/append",
+      {
+        asset_id: assetId,
+        timeline,
+        goal: options.goal ?? "append best clips",
+        project_id: options.projectId ?? null,
+      },
+      AutoEditResponseSchema,
+    ),
   findViralHook: (
     assetId: string,
     options: { projectId?: string | null; windowSeconds?: number } = {},

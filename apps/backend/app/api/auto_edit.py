@@ -17,7 +17,6 @@ from app.models.timeline import (
     Clip,
     ClipTransform,
     ImageStill,
-    MusicSlot,
     Timeline,
     TimelineMetadata,
     Track,
@@ -33,6 +32,13 @@ class AutoEditRequest(BaseModel):
     project_id: str | None = None
 
 
+class AutoEditAppendRequest(BaseModel):
+    asset_id: str
+    timeline: Timeline
+    goal: str = "append best clips"
+    project_id: str | None = None
+
+
 class AutoEditResponse(BaseModel):
     timeline: Timeline
     analysis: Analysis
@@ -44,34 +50,112 @@ async def auto_edit(
     request: AutoEditRequest,
     provider: LLMProvider = Depends(provider_from_header),
 ) -> AutoEditResponse:
-    record = get_asset(request.asset_id)
+    return await _build_auto_edit(
+        request.asset_id, request.goal, request.project_id, provider
+    )
+
+
+@router.post("/append", response_model=AutoEditResponse)
+async def auto_edit_append(
+    request: AutoEditAppendRequest,
+    provider: LLMProvider = Depends(provider_from_header),
+) -> AutoEditResponse:
+    partial = await _build_auto_edit(
+        request.asset_id, request.goal, request.project_id, provider
+    )
+
+    if not request.timeline.tracks or request.timeline.duration <= 0:
+        return partial
+
+    merged = _merge_timelines(request.timeline, partial.timeline)
+    return AutoEditResponse(
+        timeline=merged, analysis=partial.analysis, stubbed=partial.stubbed
+    )
+
+
+async def _build_auto_edit(
+    asset_id: str,
+    goal: str,
+    project_id: str | None,
+    provider: LLMProvider,
+) -> AutoEditResponse:
+    record = get_asset(asset_id)
     if record is None:
-        raise HTTPException(404, f"asset {request.asset_id} not found")
+        raise HTTPException(404, f"asset {asset_id} not found")
 
     analysis = await _do_analyze(
-        AnalysisRequest(asset_id=request.asset_id, project_id=request.project_id),
+        AnalysisRequest(asset_id=asset_id, project_id=project_id),
         provider,
     )
 
     if record.kind == "image":
-        timeline = _image_timeline(request.asset_id, analysis)
+        timeline = _image_timeline(asset_id, analysis)
         return AutoEditResponse(timeline=timeline, analysis=analysis, stubbed=False)
 
     if provider.name == "gemini" and is_real_gemini_key() and record.kind == "video":
         try:
-            timeline = await _gemini_timeline(request.goal, analysis)
+            timeline = await _gemini_timeline(goal, analysis)
             return AutoEditResponse(timeline=timeline, analysis=analysis, stubbed=False)
         except Exception as exc:  # noqa: BLE001
             log.warning(
                 "frameos.auto_edit.gemini_failed_falling_back_to_stub",
-                asset_id=request.asset_id,
+                asset_id=asset_id,
                 error=str(exc),
             )
 
-    log.info("frameos.auto_edit.stub_mode", asset_id=request.asset_id)
-    transcript_rows = await _fetch_transcript_for_stub(request.asset_id)
-    timeline = _stub_timeline(request.asset_id, analysis, transcript_rows)
+    log.info("frameos.auto_edit.stub_mode", asset_id=asset_id)
+    transcript_rows = await _fetch_transcript_for_stub(asset_id)
+    timeline = _stub_timeline(asset_id, analysis, transcript_rows)
     return AutoEditResponse(timeline=timeline, analysis=analysis, stubbed=True)
+
+
+def _merge_timelines(existing: Timeline, addition: Timeline) -> Timeline:
+    offset = existing.duration
+    merged_tracks: list[Track] = [
+        Track(
+            kind=t.kind,
+            clips=list(t.clips),
+            captions=list(t.captions),
+            broll=list(t.broll),
+            music=list(t.music),
+            image_stills=list(t.image_stills),
+        )
+        for t in existing.tracks
+    ]
+
+    def find_track(kind: str) -> Track | None:
+        for track in merged_tracks:
+            if track.kind == kind:
+                return track
+        return None
+
+    for new_track in addition.tracks:
+        target = find_track(new_track.kind)
+        if target is None:
+            target = Track(kind=new_track.kind)
+            merged_tracks.append(target)
+
+        for clip in new_track.clips:
+            shifted = clip.model_copy(update={"start": clip.start + offset})
+            target.clips.append(shifted)
+        for caption in new_track.captions:
+            shifted = caption.model_copy(
+                update={"start": caption.start + offset, "end": caption.end + offset}
+            )
+            target.captions.append(shifted)
+        for slot in new_track.broll:
+            shifted = slot.model_copy(update={"start": slot.start + offset})
+            target.broll.append(shifted)
+        for music in new_track.music:
+            shifted = music.model_copy(update={"start": music.start + offset})
+            target.music.append(shifted)
+        for still in new_track.image_stills:
+            shifted = still.model_copy(update={"start": still.start + offset})
+            target.image_stills.append(shifted)
+
+    total_duration = existing.duration + addition.duration
+    metadata = existing.metadata.model_copy(update={"target_duration": total_duration})
+    return Timeline(duration=total_duration, tracks=merged_tracks, metadata=metadata)
 
 
 async def _fetch_transcript_for_stub(asset_id: str) -> list[tuple[float, float, str]]:

@@ -22,6 +22,7 @@ import {
   type AssetKind,
   type PipelineState,
 } from "@/stores/editor-store";
+import type { Timeline } from "@/types/timeline";
 import { preprocessAsset, isStuckAsset } from "@/lib/asset-pipeline";
 import { SearchPanel } from "./SearchPanel";
 
@@ -33,10 +34,12 @@ export function AssetsPanel({ search = "" }: AssetsPanelProps = {}) {
   const assets = useEditorStore((s) => s.assets);
   const activeAssetId = useEditorStore((s) => s.activeAssetId);
   const activeProjectId = useEditorStore((s) => s.activeProjectId);
+  const currentTimeline = useEditorStore((s) => s.timeline);
   const addAsset = useEditorStore((s) => s.addAsset);
   const updateAsset = useEditorStore((s) => s.updateAsset);
   const setActiveAsset = useEditorStore((s) => s.setActiveAsset);
   const setTimeline = useEditorStore((s) => s.setTimeline);
+  const [appendingId, setAppendingId] = useState<string | null>(null);
 
   const dedupedAssets = (() => {
     const seen = new Set<string>();
@@ -193,6 +196,31 @@ export function AssetsPanel({ search = "" }: AssetsPanelProps = {}) {
     }
   }
 
+  function canAppendForAsset(asset: Asset): boolean {
+    if (asset.status !== "ready") return false;
+    if (!currentTimeline || !currentTimeline.tracks?.length) return false;
+    if (currentTimeline.duration <= 0) return false;
+    if (asset.cachedTimeline && asset.cachedTimeline === currentTimeline) return false;
+    return true;
+  }
+
+  async function onAppendAsset(asset: Asset) {
+    if (appendingId) return;
+    if (!currentTimeline) return;
+    setAppendingId(asset.id);
+    try {
+      const projectId = useEditorStore.getState().activeProjectId ?? null;
+      const response = await apiClient.appendAutoEdit(asset.id, currentTimeline, {
+        projectId,
+      });
+      setTimeline(response.timeline as unknown as Timeline);
+    } catch (err) {
+      console.error("append failed", err);
+    } finally {
+      setAppendingId(null);
+    }
+  }
+
   function onRetryAsset(asset: Asset) {
     kickedRef.current.delete(asset.id);
     updateAsset(asset.id, {
@@ -264,6 +292,8 @@ export function AssetsPanel({ search = "" }: AssetsPanelProps = {}) {
             const processing = asset.status === "processing";
             const failed = asset.status === "failed";
             const uploading = asset.status === "uploading";
+            const appendable = canAppendForAsset(asset);
+            const isAppending = appendingId === asset.id;
             return (
               <button
                 key={asset.id}
@@ -280,7 +310,7 @@ export function AssetsPanel({ search = "" }: AssetsPanelProps = {}) {
                   e.dataTransfer.effectAllowed = "copy";
                 }}
                 className={cn(
-                  "flex w-full flex-col gap-1 rounded-sm px-2 py-1.5 text-left transition-colors",
+                  "group flex w-full flex-col gap-1 rounded-sm px-2 py-1.5 text-left transition-colors",
                   isActive
                     ? "bg-accent-soft text-accent"
                     : ready
@@ -303,7 +333,53 @@ export function AssetsPanel({ search = "" }: AssetsPanelProps = {}) {
                   <span className="truncate font-mono text-fg-strong">
                     {asset.filename}
                   </span>
-                  {ready && (
+                  {appendable && !isAppending && (
+                    <span className="ml-auto hidden items-center gap-1 group-hover:inline-flex">
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onSelectAsset(asset);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.stopPropagation();
+                            onSelectAsset(asset);
+                          }
+                        }}
+                        title="Replace current timeline with this asset"
+                        className="inline-flex h-[18px] cursor-pointer items-center rounded-sm bg-panel-3 px-1.5 text-[9.5px] text-fg-default hover:bg-panel-2 hover:text-fg-strong"
+                      >
+                        Replace
+                      </span>
+                      <span
+                        role="button"
+                        tabIndex={0}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          void onAppendAsset(asset);
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" || e.key === " ") {
+                            e.stopPropagation();
+                            void onAppendAsset(asset);
+                          }
+                        }}
+                        title="Append this asset to the current timeline"
+                        className="inline-flex h-[18px] cursor-pointer items-center rounded-sm bg-accent-soft px-1.5 text-[9.5px] text-accent hover:brightness-110"
+                      >
+                        Append
+                      </span>
+                    </span>
+                  )}
+                  {isAppending && (
+                    <span className="ml-auto inline-flex items-center gap-1 text-[9.5px] text-accent">
+                      <Loader2 className="size-2.5 animate-spin" />
+                      appending
+                    </span>
+                  )}
+                  {ready && !appendable && !isAppending && (
                     <CircleCheck className="ml-auto size-2.5 shrink-0 text-success" />
                   )}
                   {failed && (
