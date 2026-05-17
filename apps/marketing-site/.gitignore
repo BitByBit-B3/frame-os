@@ -1,0 +1,9 @@
+node_modules
+dist
+.astro
+.wrangler
+public/hero-cinematic.mp4
+public/og.png
+test-results
+playwright-report
+.DS_Store

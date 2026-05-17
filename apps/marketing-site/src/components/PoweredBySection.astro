@@ -1,0 +1,289 @@
+---
+const split = [
+  { label: "Planning + intent parsing", where: "ollama" },
+  { label: "Cut decisions + pacing", where: "ollama" },
+  { label: "Captions + transcript search", where: "ollama" },
+  { label: "Generated b-roll video (Veo 3)", where: "gemini" },
+  { label: "Generated images + thumbnails (Imagen)", where: "gemini" },
+  { label: "Multi-modal scene understanding", where: "gemini" },
+];
+
+const ollamaShare = 72;
+const geminiShare = 28;
+
+const providers = [
+  {
+    name: "Gemini",
+    tag: "cloud · generation",
+    role: "every pixel you didn't shoot",
+    body: "When the cut needs footage you didn't film, Gemini generates it. Veo 3 for video, Imagen for stills, native multi-modal for the scene reasoning behind every generative call. This is where the magic comes from.",
+    accent: "#8b5cf6",
+    bullets: [
+      "veo 3 · generated b-roll",
+      "imagen · stills + thumbnails",
+      "multi-modal scene grounding",
+    ],
+    badge: "Marked here",
+  },
+  {
+    name: "Ollama",
+    tag: "local · editorial",
+    role: "the workhorse",
+    body: "The everyday editorial brain. Runs on your machine. Plans the cut, parses your intent, decides pacing, burns captions, searches transcripts. Zero round-trips, zero spend, zero upload.",
+    accent: "#c084fc",
+    bullets: [
+      "plan + intent + pacing",
+      "captions + transcript search",
+      "100% on-device · private",
+    ],
+    badge: null,
+  },
+];
+---
+
+<section id="powered-by" class="sec">
+  <div class="sec-inner wide" style="text-align: center;">
+    <p class="eyebrow-center fade-up">POWERED BY · HYBRID STACK</p>
+    <h2 class="headline fade-up" style="color: var(--fr-fg);">
+      Ollama edits.<br />
+      <span class="gradient-text">Gemini generates.</span>
+    </h2>
+    <p class="subhead fade-up">
+      Editorial intelligence runs locally on Ollama. Whenever the cut calls for footage you didn't film, Gemini generates it on demand — Veo 3 for video, Imagen for stills. Frontier generation, no frontier bill on the boring work.
+    </p>
+
+    <div class="split-bar fade-up" role="img" aria-label={`Ollama handles ${ollamaShare} percent of calls, Gemini handles ${geminiShare} percent`}>
+      <div class="split-segment ollama" style={`width: ${ollamaShare}%`}>
+        <span>Ollama · {ollamaShare}%</span>
+      </div>
+      <div class="split-segment gemini" style={`width: ${geminiShare}%`}>
+        <span>Gemini · {geminiShare}%</span>
+      </div>
+    </div>
+
+    <ul class="split-list fade-up">
+      {split.map((s) => (
+        <li class={`split-row ${s.where}`}>
+          <span class="split-dot" aria-hidden="true"></span>
+          <span class="split-label">{s.label}</span>
+          <span class="split-where">{s.where === "gemini" ? "Gemini" : "Ollama"}</span>
+        </li>
+      ))}
+    </ul>
+
+    <div class="provider-grid fade-up">
+      {providers.map((p) => (
+        <div class="provider-card spotlight-card">
+          {p.badge && <span class="provider-badge">{p.badge}</span>}
+          <div class="provider-head">
+            <span class="provider-tag">{p.tag}</span>
+            <span class="provider-dot" style={`background: ${p.accent}; box-shadow: 0 0 16px ${p.accent}`}></span>
+          </div>
+          <h3 class="provider-name">{p.name}</h3>
+          <p class="provider-role">{p.role}</p>
+          <p class="provider-body">{p.body}</p>
+          <ul class="provider-bullets">
+            {p.bullets.map((b) => (
+              <li>
+                <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                  <path d="M2 7L6 11L12 3" stroke={p.accent} stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                {b}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+    </div>
+
+    <p class="powered-foot fade-up">
+      <span>The result: cloud-quality generation, on-device speed for everything else. You pay Gemini for the pixels, not the chatter.</span>
+    </p>
+  </div>
+</section>
+
+<style>
+  .split-bar {
+    margin: 48px auto 24px;
+    max-width: 720px;
+    height: 14px;
+    border-radius: 999px;
+    overflow: hidden;
+    display: flex;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+  }
+  .split-segment {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: #fff;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+  .split-segment.ollama {
+    background: linear-gradient(90deg, rgba(192, 132, 252, 0.55), rgba(192, 132, 252, 0.35));
+  }
+  .split-segment.gemini {
+    background: linear-gradient(90deg, rgba(139, 92, 246, 0.95), rgba(99, 102, 241, 0.95));
+    box-shadow: inset 0 0 24px rgba(196, 132, 252, 0.45);
+  }
+  .split-list {
+    list-style: none;
+    padding: 0;
+    margin: 0 auto 56px;
+    max-width: 720px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 24px;
+    text-align: left;
+  }
+  @media (max-width: 734px) {
+    .split-list { grid-template-columns: 1fr; }
+  }
+  .split-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    color: var(--fr-gray-1);
+    text-transform: uppercase;
+  }
+  .split-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .split-row.ollama .split-dot {
+    background: #c084fc;
+    box-shadow: 0 0 8px rgba(192, 132, 252, 0.4);
+  }
+  .split-row.gemini .split-dot {
+    background: #8b5cf6;
+    box-shadow: 0 0 12px rgba(139, 92, 246, 0.6);
+  }
+  .split-label {
+    flex: 1;
+  }
+  .split-where {
+    font-weight: 600;
+    color: var(--fr-fg);
+  }
+  .split-row.gemini .split-where {
+    color: var(--fr-accent-bright);
+  }
+  .provider-grid {
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+    max-width: var(--fr-max-wide);
+    padding: 0 16px;
+  }
+  @media (max-width: 734px) {
+    .provider-grid { grid-template-columns: 1fr; }
+  }
+  .provider-card {
+    position: relative;
+    background: rgba(20, 20, 28, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 18px;
+    padding: 36px 32px;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow: hidden;
+  }
+  .provider-badge {
+    position: absolute;
+    top: 16px;
+    right: 16px;
+    background: linear-gradient(135deg, var(--fr-accent), var(--fr-accent-bright));
+    color: #fff;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    padding: 4px 10px;
+    border-radius: 999px;
+    box-shadow: 0 6px 18px -6px rgba(139, 92, 246, 0.7);
+    z-index: 2;
+  }
+  .provider-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .provider-tag {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+    color: var(--fr-gray-1);
+  }
+  .provider-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+  }
+  .provider-name {
+    font-family: var(--font-display);
+    font-size: clamp(36px, 4vw, 52px);
+    font-weight: 700;
+    letter-spacing: -0.035em;
+    color: var(--fr-fg);
+    margin: 0;
+    line-height: 1;
+  }
+  .provider-role {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--fr-accent-bright);
+    margin: 0;
+  }
+  .provider-body {
+    font-size: 16px;
+    line-height: 1.5;
+    color: rgba(245, 245, 247, 0.72);
+    margin: 0;
+    max-width: 48ch;
+  }
+  .provider-bullets {
+    list-style: none;
+    padding: 0;
+    margin: 12px 0 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--fr-gray-1);
+  }
+  .provider-bullets li {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .powered-foot {
+    margin: 40px auto 0;
+    max-width: 640px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    color: var(--fr-gray-1);
+    line-height: 1.6;
+  }
+</style>

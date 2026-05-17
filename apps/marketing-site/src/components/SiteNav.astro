@@ -1,0 +1,35 @@
+---
+const links = [
+  { href: "#shift", label: "How it works" },
+  { href: "#crew", label: "Crew" },
+  { href: "#powered-by", label: "Providers" },
+];
+---
+
+<nav class="fr-nav" id="fr-nav" aria-label="Primary">
+  <div class="fr-nav-pill">
+    <a href="#hero" class="fr-nav-logo">FrameOS</a>
+    <div class="fr-nav-sep"></div>
+    <div class="fr-nav-links">
+      {links.map((l) => <a href={l.href}>{l.label}</a>)}
+    </div>
+    <div class="fr-nav-sep"></div>
+    <a href="#cta" class="fr-nav-cta">
+      Download
+      <svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true">
+        <path d="M2 8L8 2M8 2H3M8 2V7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"></path>
+      </svg>
+    </a>
+  </div>
+</nav>
+
+<script>
+  const nav = document.getElementById("fr-nav");
+  const onScroll = () => {
+    if (!nav) return;
+    if (window.scrollY > 20) nav.classList.add("scrolled");
+    else nav.classList.remove("scrolled");
+  };
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+</script>

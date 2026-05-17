@@ -1,0 +1,42 @@
+---
+import { MagneticButton } from "@/islands/MagneticButton";
+---
+
+<section id="cta" class="sec">
+  <div class="sec-inner" style="text-align: center;">
+    <p class="eyebrow-center fade-up">SHIP IT.</p>
+    <h2 class="headline fade-up">Ship a video this weekend.</h2>
+    <p class="subhead fade-up">
+      Download the desktop app. Drop your footage. Type the cut.
+    </p>
+
+    <div class="cta-buttons fade-up">
+      <MagneticButton client:visible href="#" variant="primary">
+        Download the desktop app
+      </MagneticButton>
+      <MagneticButton client:visible href="https://github.com/" variant="ghost-dark" external>
+        Star on GitHub
+      </MagneticButton>
+    </div>
+
+    <p class="cta-mono">/auto-edit · /caption · /export</p>
+  </div>
+</section>
+
+<style>
+  .cta-buttons {
+    margin-top: 32px;
+    display: flex;
+    gap: 16px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .cta-mono {
+    margin-top: 36px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.4);
+  }
+</style>

@@ -1,0 +1,39 @@
+---
+import { PinnedChatFlow } from "@/islands/PinnedChatFlow";
+---
+
+<section id="shift" class="pin-section">
+  <div class="pin-sticky">
+    <div class="pin-content fr-shift-content">
+      <div class="eyebrow-center" style="margin-bottom: 16px;">THE SHIFT</div>
+      <h2 class="headline" style="color: var(--fr-fg); margin: 0;">
+        You talk.<br />
+        <span class="gradient-text">It edits.</span>
+      </h2>
+      <p class="fr-shift-sub">
+        Drop your footage. Type the cut you want. Watch FrameOS turn six hours of scrubbing into six seconds of typing.
+      </p>
+    </div>
+  </div>
+</section>
+
+<section id="shift-flow" class="sec">
+  <div class="sec-inner wide">
+    <PinnedChatFlow client:load />
+  </div>
+</section>
+
+<style>
+  .fr-shift-content {
+    text-align: center;
+    padding: 0 22px;
+  }
+  .fr-shift-sub {
+    font-size: clamp(17px, 2vw, 21px);
+    color: rgba(245, 245, 247, 0.6);
+    max-width: 560px;
+    margin: 24px auto 0;
+    line-height: 1.55;
+    letter-spacing: -0.01em;
+  }
+</style>

@@ -1,0 +1,47 @@
+{
+  "name": "@frameos/marketing-site",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "wrangler pages dev ./dist",
+    "deploy": "wrangler pages deploy ./dist --project-name frameos-marketing",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "typecheck": "astro check && tsc --noEmit"
+  },
+  "dependencies": {
+    "@astrojs/check": "0.9.4",
+    "@astrojs/react": "4.2.1",
+    "@astrojs/tailwind": "6.0.2",
+    "@frameos/brand": "workspace:*",
+    "@frameos/ui-mocks": "workspace:*",
+    "@react-three/drei": "9.117.0",
+    "@react-three/fiber": "8.17.10",
+    "@react-three/postprocessing": "2.16.0",
+    "astro": "5.13.0",
+    "geist": "1.3.1",
+    "lucide-react": "0.454.0",
+    "postprocessing": "6.37.4",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "tailwindcss": "3.4.15",
+    "three": "0.157.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.49.1",
+    "@testing-library/react": "16.0.1",
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "@types/three": "0.157.0",
+    "@vitejs/plugin-react": "4.3.4",
+    "autoprefixer": "10.4.20",
+    "happy-dom": "15.11.6",
+    "postcss": "8.4.49",
+    "typescript": "5.6.3",
+    "vitest": "2.1.4",
+    "wrangler": "3.99.0"
+  }
+}

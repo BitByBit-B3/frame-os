@@ -1,0 +1,183 @@
+---
+import { MagneticButton } from "@/islands/MagneticButton";
+
+const wordmark = "FrameOS";
+const taglineWords = ["the", "operating", "system", "for", "ai-native", "video", "editing."];
+---
+
+<section id="hero" class="hero-stage fr-hero">
+  <img
+    class="fr-hero-video"
+    src="/hero-bg.webp"
+    alt=""
+    fetchpriority="high"
+    decoding="async"
+    aria-hidden="true"
+  />
+  <div class="fr-hero-streaks" aria-hidden="true"></div>
+  <div class="fr-hero-vignette" aria-hidden="true"></div>
+  <div class="aurora"></div>
+  <div class="dot-grid fr-hero-dots"></div>
+
+  <div class="fr-hero-content">
+    <div class="fr-mark hero-zoom fr-hero-wordmark">
+      {wordmark.split("").map((c) => <span class="char">{c}</span>)}
+    </div>
+
+    <div class="reveal-words fr-hero-tagline">
+      {taglineWords.map((word, i) => (
+        <span class="reveal-word-wrap">
+          <span class="reveal-word" style={`transition-delay: ${i * 90 + 400}ms`}>
+            {word}&nbsp;
+          </span>
+        </span>
+      ))}
+    </div>
+
+    <p class="fade-up fr-hero-sub" style="transition-delay: 600ms;">
+      Drop your footage. Type the cut. Ship the video. FrameOS turns 47 clips and 6 hours of scrubbing into one chat command.
+    </p>
+
+    <div class="fade-up fr-hero-ctas" style="transition-delay: 750ms;">
+      <MagneticButton client:visible href="#cta" variant="primary" size="lg">
+        Download the desktop app
+      </MagneticButton>
+      <MagneticButton client:visible href="https://github.com/" variant="ghost-dark" size="lg" external>
+        View on GitHub
+      </MagneticButton>
+    </div>
+  </div>
+
+  <div class="fr-hero-scroll-cue" aria-hidden="true">
+    <span>scroll</span>
+    <div class="fr-hero-scroll-bar"></div>
+  </div>
+</section>
+
+<style>
+  .fr-hero {
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-direction: column;
+    text-align: center;
+    padding: 0 22px;
+    position: relative;
+    overflow: hidden;
+    background: #06070b;
+  }
+  .fr-hero-video {
+    position: absolute;
+    inset: -80px;
+    width: calc(100% + 160px);
+    height: calc(100% + 160px);
+    object-fit: cover;
+    opacity: 0.55;
+    z-index: 0;
+    pointer-events: none;
+    filter: blur(48px) brightness(0.5) saturate(1.6);
+    transform: scale(1.15);
+    will-change: transform;
+  }
+  .fr-hero-streaks {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 60% 50% at 20% 30%, rgba(139, 92, 246, 0.18) 0%, transparent 55%),
+      radial-gradient(ellipse 50% 60% at 80% 70%, rgba(196, 132, 252, 0.16) 0%, transparent 55%),
+      radial-gradient(ellipse 70% 50% at 50% 50%, rgba(99, 102, 241, 0.1) 0%, transparent 65%);
+    mix-blend-mode: screen;
+    opacity: 0.85;
+  }
+  .fr-hero-vignette {
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 90% 80% at 50% 50%, transparent 20%, rgba(6, 7, 11, 0.55) 65%, rgba(6, 7, 11, 0.9) 100%),
+      linear-gradient(180deg, rgba(6, 7, 11, 0.4) 0%, transparent 30%, transparent 70%, rgba(6, 7, 11, 0.85) 100%);
+  }
+  .fr-hero-dots {
+    position: absolute;
+    inset: 0;
+    opacity: 0.22;
+    pointer-events: none;
+    z-index: 0;
+  }
+  .fr-hero-content {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    max-width: 880px;
+  }
+  .fr-hero-wordmark {
+    font-size: clamp(72px, 13vw, 200px);
+    color: var(--fr-fg);
+    line-height: 0.9;
+    margin-bottom: 32px;
+    white-space: nowrap;
+    text-shadow:
+      0 0 40px rgba(196, 132, 252, 0.45),
+      0 0 120px rgba(139, 92, 246, 0.32),
+      0 4px 24px rgba(0, 0, 0, 0.6);
+  }
+  .fr-hero-tagline {
+    font-family: var(--font-display);
+    font-size: clamp(20px, 3vw, 40px);
+    font-weight: 700;
+    color: var(--fr-fg);
+    letter-spacing: -0.04em;
+    line-height: 1.12;
+    margin-bottom: 20px;
+    text-shadow: 0 2px 16px rgba(0, 0, 0, 0.7);
+  }
+  .fr-hero-sub {
+    font-size: clamp(15px, 1.6vw, 19px);
+    color: rgba(245, 245, 247, 0.75);
+    max-width: 540px;
+    line-height: 1.55;
+    letter-spacing: -0.01em;
+    margin: 0 0 40px;
+    text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7);
+  }
+  .fr-hero-ctas {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .fr-hero-scroll-cue {
+    position: absolute;
+    bottom: 36px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    opacity: 0.55;
+    z-index: 1;
+    font-family: var(--font-mono);
+    font-size: 10px;
+    color: var(--fr-fg);
+    letter-spacing: 0.3em;
+    text-transform: uppercase;
+  }
+  .fr-hero-scroll-bar {
+    width: 1px;
+    height: 40px;
+    background: linear-gradient(to bottom, var(--fr-accent-bright), transparent);
+    animation: scrollPulse 2s ease-in-out infinite;
+  }
+  @keyframes scrollPulse {
+    0%, 100% { opacity: 0.5; transform: scaleY(1); }
+    50% { opacity: 1; transform: scaleY(1.2); }
+  }
+</style>

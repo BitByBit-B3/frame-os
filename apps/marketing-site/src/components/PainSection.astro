@@ -1,0 +1,70 @@
+---
+import { Counter } from "@/islands/Counter";
+
+const stats = [
+  { to: 47, suffix: "", label: "raw clips" },
+  { to: 6, suffix: " hrs", label: "of scrubbing" },
+  { to: 1, suffix: "", label: "hero shot you couldn't find" },
+];
+---
+
+<section id="pain" class="sec">
+  <div class="sec-inner">
+    <p class="eyebrow-center fade-up">EVERY EDITOR KNOWS THIS ONE.</p>
+    <h2 class="headline fade-up">47 clips. 6 hours in.</h2>
+    <p class="subhead fade-up">
+      You opened the project at noon. It's dark now. You've watched the same ten seconds eight times. The render bar still says 23%.
+    </p>
+
+    <div class="pain-grid fade-up">
+      {stats.map((s) => (
+        <div class="pain-stat">
+          <div class="pain-stat-value">
+            <Counter client:visible to={s.to} suffix={s.suffix} />
+          </div>
+          <div class="pain-stat-label">{s.label}</div>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .pain-grid {
+    margin-top: 64px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+  }
+  @media (max-width: 734px) {
+    .pain-grid { grid-template-columns: 1fr; }
+  }
+  .pain-stat {
+    background: rgba(20, 20, 28, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.06);
+    border-radius: 18px;
+    padding: 48px 32px;
+    text-align: center;
+  }
+  .pain-stat-value {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(56px, 7vw, 96px);
+    letter-spacing: -0.04em;
+    line-height: 1;
+    color: var(--fr-fg);
+    white-space: nowrap;
+  }
+  .pain-stat-value > span {
+    display: inline-block;
+    white-space: nowrap;
+  }
+  .pain-stat-label {
+    margin-top: 12px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.5);
+  }
+</style>

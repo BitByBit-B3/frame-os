@@ -1,0 +1,70 @@
+---
+import { Counter } from "@/islands/Counter";
+
+const stats = [
+  { to: 60, suffix: "s", label: "from raw to cut" },
+  { to: 6, suffix: "x", label: "faster than manual" },
+  { to: 0, suffix: "", label: "plugins required" },
+];
+---
+
+<section id="stats" class="sec fr-stats">
+  <div class="sec-inner" style="text-align: center;">
+    <p class="eyebrow-center fade-up">BY THE NUMBERS</p>
+    <h2 class="headline fade-up" style="color: var(--fr-fg);">
+      Small chat.<br />
+      <span class="gradient-text">Serious output.</span>
+    </h2>
+
+    <div class="fr-stats-grid fade-up">
+      {stats.map((s) => (
+        <div class="fr-stat-card spotlight-card">
+          <div class="counter fr-stat-value">
+            <Counter client:visible to={s.to} suffix={s.suffix} />
+          </div>
+          <div class="fr-stat-label">{s.label}</div>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .fr-stats {
+    background: #0a0a10;
+  }
+  .fr-stats-grid {
+    margin-top: 64px;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+    text-align: center;
+  }
+  @media (max-width: 734px) {
+    .fr-stats-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+  .fr-stat-card {
+    background: rgba(20, 20, 28, 0.8);
+    border: 1px solid rgba(196, 132, 252, 0.12);
+    border-radius: 18px;
+    padding: 48px 32px;
+  }
+  .fr-stat-value {
+    font-family: var(--font-display);
+    font-weight: 700;
+    font-size: clamp(56px, 7vw, 96px);
+    letter-spacing: -0.04em;
+    line-height: 1;
+    color: var(--fr-fg);
+  }
+  .fr-stat-label {
+    margin-top: 14px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: rgba(245, 245, 247, 0.55);
+  }
+</style>
