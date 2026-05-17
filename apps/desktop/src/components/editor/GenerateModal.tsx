@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { X, Loader2, Sparkles, Check } from "lucide-react";
+import { useEffect, useState } from "react";
+import { X, Loader2, Sparkles, Check, CircleAlert } from "lucide-react";
 import { apiClient } from "@/lib/api";
 import { useEditorStore, type Asset } from "@/stores/editor-store";
 import type { BRollSlot, MusicSlot, Timeline } from "@/types/timeline";
@@ -54,12 +54,49 @@ export function GenerateModal({
   onClose,
   onFlash,
 }: GenerateModalProps): React.JSX.Element | null {
+  const [geminiAvailable, setGeminiAvailable] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    void apiClient
+      .providers()
+      .then((res) => {
+        if (cancelled) return;
+        const gemini = res.providers.find((p) => p.name === "gemini");
+        setGeminiAvailable(gemini?.available ?? false);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setGeminiAvailable(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open]);
+
   if (!open || !kind) return null;
   return (
     <div className="fixed inset-0 z-50 grid place-items-center bg-black/60">
       <ModalShell kind={kind} onClose={onClose}>
+        {geminiAvailable === false && <GeminiUnavailableBanner />}
         <ModalBody kind={kind} onClose={onClose} onFlash={onFlash} />
       </ModalShell>
+    </div>
+  );
+}
+
+function GeminiUnavailableBanner() {
+  return (
+    <div className="mb-3 flex items-start gap-1.5 rounded-sm border border-warning/40 bg-[rgba(232,176,80,0.10)] px-2.5 py-2 text-[10.5px] text-warning">
+      <CircleAlert className="mt-[1px] size-3 shrink-0" />
+      <div className="flex flex-col gap-0.5">
+        <span className="font-medium">Gemini key invalid or missing</span>
+        <span className="text-[10px] text-fg-muted">
+          Falling back to local audiocraft. First call downloads ~2GB of
+          models and takes 1-3 minutes. Subsequent calls are fast.
+        </span>
+      </div>
     </div>
   );
 }
