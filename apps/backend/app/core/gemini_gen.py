@@ -31,6 +31,10 @@ def _aspect_ratio_for(width: int, height: int) -> str:
     return min(candidates.items(), key=lambda kv: abs(kv[1] - ratio))[0]
 
 
+IMAGEN_TIMEOUT_SECONDS = 30.0
+VEO_TIMEOUT_SECONDS = 300.0
+
+
 async def imagen_generate(prompt: str, width: int, height: int) -> bytes:
     aspect_ratio = _aspect_ratio_for(width, height)
     log.info(
@@ -39,14 +43,26 @@ async def imagen_generate(prompt: str, width: int, height: int) -> bytes:
         aspect_ratio=aspect_ratio,
     )
     client = _client()
-    response = await client.aio.models.generate_images(
-        model=IMAGEN_MODEL,
-        prompt=prompt,
-        config=types.GenerateImagesConfig(
-            number_of_images=1,
-            aspect_ratio=aspect_ratio,
-        ),
-    )
+    try:
+        response = await asyncio.wait_for(
+            client.aio.models.generate_images(
+                model=IMAGEN_MODEL,
+                prompt=prompt,
+                config=types.GenerateImagesConfig(
+                    number_of_images=1,
+                    aspect_ratio=aspect_ratio,
+                ),
+            ),
+            timeout=IMAGEN_TIMEOUT_SECONDS,
+        )
+    except TimeoutError as exc:
+        log.warning("frameos.gemini_gen.imagen_timeout", seconds=IMAGEN_TIMEOUT_SECONDS)
+        raise RuntimeError(
+            f"Imagen call timed out after {IMAGEN_TIMEOUT_SECONDS:.0f}s (check API key)"
+        ) from exc
+    except Exception as exc:
+        log.warning("frameos.gemini_gen.imagen_failed", error=str(exc))
+        raise RuntimeError(f"Imagen call failed: {exc}") from exc
     generated = getattr(response, "generated_images", None) or []
     if not generated:
         raise RuntimeError("Imagen returned no images")
@@ -66,19 +82,37 @@ async def veo_generate(prompt: str, duration_seconds: float) -> bytes:
         duration_seconds=duration,
     )
     client = _client()
-    operation = await client.aio.models.generate_videos(
-        model=VEO_MODEL,
-        prompt=prompt,
-        config=types.GenerateVideosConfig(duration_seconds=duration),
-    )
+    try:
+        operation = await asyncio.wait_for(
+            client.aio.models.generate_videos(
+                model=VEO_MODEL,
+                prompt=prompt,
+                config=types.GenerateVideosConfig(duration_seconds=duration),
+            ),
+            timeout=30.0,
+        )
+    except TimeoutError as exc:
+        log.warning("frameos.gemini_gen.veo_kickoff_timeout")
+        raise RuntimeError(
+            "Veo kickoff timed out after 30s (check API key)"
+        ) from exc
+    except Exception as exc:
+        log.warning("frameos.gemini_gen.veo_failed", error=str(exc))
+        raise RuntimeError(f"Veo call failed: {exc}") from exc
 
     poll_count = 0
-    max_polls = 120
+    max_polls = int(VEO_TIMEOUT_SECONDS / 5.0)
     while not getattr(operation, "done", False):
         if poll_count >= max_polls:
             raise RuntimeError("Veo generation timed out")
         await asyncio.sleep(5.0)
-        operation = await client.aio.operations.get(operation)
+        try:
+            operation = await asyncio.wait_for(
+                client.aio.operations.get(operation),
+                timeout=15.0,
+            )
+        except TimeoutError as exc:
+            raise RuntimeError("Veo polling timed out") from exc
         poll_count += 1
 
     response = getattr(operation, "response", None)

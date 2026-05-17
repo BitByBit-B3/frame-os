@@ -11,6 +11,7 @@ import {
   Subtitles,
   Image as ImageIcon,
   Sparkles,
+  RotateCcw,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -192,6 +193,20 @@ export function AssetsPanel({ search = "" }: AssetsPanelProps = {}) {
     }
   }
 
+  function onRetryAsset(asset: Asset) {
+    kickedRef.current.delete(asset.id);
+    updateAsset(asset.id, {
+      status: "processing",
+      pipeline: {
+        upload: "ok",
+        transcript: "running",
+        frames: "running",
+        timeline: "running",
+      },
+    });
+    void preprocessAsset(asset.id);
+  }
+
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-7 shrink-0 items-center gap-1.5 border-b border-hairline px-2.5">
@@ -290,6 +305,27 @@ export function AssetsPanel({ search = "" }: AssetsPanelProps = {}) {
                   </span>
                   {ready && (
                     <CircleCheck className="ml-auto size-2.5 shrink-0 text-success" />
+                  )}
+                  {failed && (
+                    <span
+                      role="button"
+                      tabIndex={0}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onRetryAsset(asset);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.stopPropagation();
+                          onRetryAsset(asset);
+                        }
+                      }}
+                      title="Retry processing"
+                      className="ml-auto inline-flex h-[18px] cursor-pointer items-center gap-1 rounded-sm bg-panel-3 px-1.5 text-[9.5px] text-fg-default hover:bg-panel-2 hover:text-fg-strong"
+                    >
+                      <RotateCcw className="size-2.5" />
+                      retry
+                    </span>
                   )}
                 </div>
 

@@ -250,8 +250,10 @@ const SearchResponseSchema = z.object({
 });
 export type SearchResponse = z.infer<typeof SearchResponseSchema>;
 
-function authHeaders(): Record<string, string> {
-  return { "X-LLM-Provider": useEditorStore.getState().provider };
+function authHeaders(forceProvider?: "gemini" | "local"): Record<string, string> {
+  return {
+    "X-LLM-Provider": forceProvider ?? useEditorStore.getState().provider,
+  };
 }
 
 async function getJSON<T>(path: string, schema: z.ZodSchema<T>): Promise<T> {
@@ -264,10 +266,11 @@ async function postJSON<T>(
   path: string,
   body: unknown,
   schema: z.ZodSchema<T>,
+  forceProvider?: "gemini" | "local",
 ): Promise<T> {
   const response = await fetch(`${baseUrl}${path}`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", ...authHeaders() },
+    headers: { "Content-Type": "application/json", ...authHeaders(forceProvider) },
     body: JSON.stringify(body),
   });
   if (!response.ok) {
@@ -643,25 +646,25 @@ export interface GenerateSfxRequest {
 async function generateImage(
   req: GenerateImageRequest,
 ): Promise<GenerateImageResponse> {
-  return postJSON("/generate/image", req, GenerateImageResponseSchema);
+  return postJSON("/generate/image", req, GenerateImageResponseSchema, "gemini");
 }
 
 async function generateVideo(
   req: GenerateVideoRequest,
 ): Promise<GenerateVideoResponse> {
-  return postJSON("/generate/video", req, GenerateVideoResponseSchema);
+  return postJSON("/generate/video", req, GenerateVideoResponseSchema, "gemini");
 }
 
 async function generateMusic(
   req: GenerateMusicRequest,
 ): Promise<GenerateMusicResponse> {
-  return postJSON("/generate/music", req, GenerateMusicResponseSchema);
+  return postJSON("/generate/music", req, GenerateMusicResponseSchema, "gemini");
 }
 
 async function generateSfx(
   req: GenerateSfxRequest,
 ): Promise<GenerateSfxResponse> {
-  return postJSON("/generate/sfx", req, GenerateSfxResponseSchema);
+  return postJSON("/generate/sfx", req, GenerateSfxResponseSchema, "gemini");
 }
 
 export const apiClient = {

@@ -203,8 +203,6 @@ def _stub_timeline(
         )
         cursor += seg_dur
 
-    music = MusicSlot(mood=analysis.music_mood, start=0.0, duration=cursor)
-
     dialogue_clip = Clip(
         id="a0",
         source=asset_id,
